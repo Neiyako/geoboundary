@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -45,10 +46,13 @@ def validate_dataset(dataset_path: str | Path, *, profile: str | None = None) ->
 
     backend = "builtin"
     checks: list[QualityCheck]
+    audit_geodataframe: Callable[..., Any] | None = None
     try:
-        from geoqc import audit_geodataframe
+        from geoqc import audit_geodataframe as _audit_geodataframe
     except ImportError:
-        audit_geodataframe = None
+        pass
+    else:
+        audit_geodataframe = _audit_geodataframe
 
     if audit_geodataframe is not None:
         try:

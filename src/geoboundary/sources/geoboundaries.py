@@ -266,7 +266,7 @@ class GeoBoundariesSource:
         if self._owns_client:
             self.client.close()
 
-    def __enter__(self) -> "GeoBoundariesSource":
+    def __enter__(self) -> GeoBoundariesSource:
         return self
 
     def __exit__(self, *_: object) -> None:

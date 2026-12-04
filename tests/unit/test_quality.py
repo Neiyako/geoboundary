@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import importlib.util
+
 import geopandas as gpd
+import pytest
 from shapely.geometry import Polygon
 
 from geoboundary.models import CheckStatus
@@ -27,3 +30,13 @@ def test_validate_dataset_reads_fixture(fixtures_root):
         "failed",
         "insufficient_evidence",
     }
+
+
+@pytest.mark.skipif(
+    importlib.util.find_spec("geoqc") is None,
+    reason="geoqc optional extra not installed",
+)
+def test_validate_dataset_uses_geoqc_when_installed(fixtures_root):
+    report = validate_dataset(fixtures_root / "SEN_ADM1" / "boundary.geojson")
+    assert report.backend == "geoqc"
+    assert report.checks
