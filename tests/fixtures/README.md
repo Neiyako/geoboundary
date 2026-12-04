@@ -1,0 +1,23 @@
+# 测试 fixture 说明
+
+仅用于离线测试与契约验证，来源为 geoBoundaries 官方 API（snapshot `1c423398df24ddf6e730b116567d2181c9782778d0459c3f3b76ca2f9f12b6bc`，catalog version `gb80`），获取日期 2026-12-04。数据不随发行包分发；每个文件保留原始许可与归属。
+
+| fixture | 要素数 | admUnitCount | 许可 | 上游来源 |
+|---|---:|---:|---|---|
+| `SEN_ADM1` | 14 | 14 | Creative Commons Attribution 3.0 IGO | Government of Senegal, OCHA ROWCA |
+| `CHN_ADM1` | 34 | 34 | Public Domain | geoBoundaries, Wikimedia Commons |
+| `FRA_ADM2` | 96 | 96 | Etalab Open License 2.0 | IGN (geoservices.ign.fr) |
+
+## 文件
+
+- `SEN_ADM1/metadata.json`、`SEN_ADM1/boundary.geojson`
+- `CHN_ADM1/metadata.json`、`CHN_ADM1/boundary.geojson`
+- `FRA_ADM2/metadata.json`、`FRA_ADM2/boundary.geojson`
+- `catalog.json`：裁剪后的 catalog，包含 SEN/CHN/FRA 与歧义测试国家（GIN/GNB/GNQ/PNG）。
+- `fixtures.json`：每个 fixture 的源 URL、许可、要素数与 SHA-256。
+
+## 归属
+
+- geoBoundaries：<https://www.geoboundaries.org/>（CC BY 4.0 / 逐条许可）。
+- 每个 fixture 的许可与 `licenseSource` 见对应 `metadata.json` 及 `fixtures.json`。
+- 测试只读取这些文件，不再分发或修改原始数据。

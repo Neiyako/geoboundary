@@ -1,0 +1,44 @@
+[
+  {
+    "fixture": "SEN_ADM1",
+    "iso3": "SEN",
+    "adm": "ADM1",
+    "feature_count": 14,
+    "adm_unit_count": 14,
+    "license": "Creative Commons Attribution 3.0 Intergovernmental Organisations (CC BY 3.0 IGO)",
+    "license_source": "https://data.humdata.org/dataset/senegal-administrative-boundaries",
+    "source_url": "https://www.geoboundaries.org/api/current/gbOpen/SEN/ADM1/",
+    "download_url": "https://www.geoboundaries.org/data/snapshots/1c423398df24ddf6e730b116567d2181c9782778d0459c3f3b76ca2f9f12b6bc/gbOpen/SEN/ADM1/geoBoundaries-SEN-ADM1_simplified.geojson",
+    "snapshot_id": "1c423398df24ddf6e730b116567d2181c9782778d0459c3f3b76ca2f9f12b6bc",
+    "boundary_sha256": "7e41bc5191c065dbeda871da3d3417fbb177e4e70621acbd4b33904fdee77e9a",
+    "metadata_sha256": "b6df848814ef2e73e792f0b68b25b2b037a4db38c37dc090fa50f330f2b66079"
+  },
+  {
+    "fixture": "CHN_ADM1",
+    "iso3": "CHN",
+    "adm": "ADM1",
+    "feature_count": 34,
+    "adm_unit_count": 34,
+    "license": "Public Domain",
+    "license_source": "https://commons.wikimedia.org/wiki/File:China_blank_province_map.svg",
+    "source_url": "https://www.geoboundaries.org/api/current/gbOpen/CHN/ADM1/",
+    "download_url": "https://www.geoboundaries.org/data/snapshots/1c423398df24ddf6e730b116567d2181c9782778d0459c3f3b76ca2f9f12b6bc/gbOpen/CHN/ADM1/geoBoundaries-CHN-ADM1_simplified.geojson",
+    "snapshot_id": "1c423398df24ddf6e730b116567d2181c9782778d0459c3f3b76ca2f9f12b6bc",
+    "boundary_sha256": "a5c96cac47a6a713c21e9dfa8f0b029bbe35aa60a49ceed355a8c22996469fe3",
+    "metadata_sha256": "7ab0de682d95e5d86cc4922e37701a887689a9d42eec24f17ba64e6bda891a7a"
+  },
+  {
+    "fixture": "FRA_ADM2",
+    "iso3": "FRA",
+    "adm": "ADM2",
+    "feature_count": 96,
+    "adm_unit_count": 96,
+    "license": "Etalab Open License 2.0",
+    "license_source": "https://geoservices.ign.fr/sites/default/files/2021-11/IGNF_ADMIN_EXPRESS_3-1.html",
+    "source_url": "https://www.geoboundaries.org/api/current/gbOpen/FRA/ADM2/",
+    "download_url": "https://www.geoboundaries.org/data/snapshots/1c423398df24ddf6e730b116567d2181c9782778d0459c3f3b76ca2f9f12b6bc/gbOpen/FRA/ADM2/geoBoundaries-FRA-ADM2_simplified.geojson",
+    "snapshot_id": "1c423398df24ddf6e730b116567d2181c9782778d0459c3f3b76ca2f9f12b6bc",
+    "boundary_sha256": "75307e33d333227c6fd4735075cf7a0fdb860e621d1dbd6300287f717b76bdd2",
+    "metadata_sha256": "a348595db055773b6e77fb80ddb6d40b6ea61f6bef7af66f3189b4b64884223b"
+  }
+]

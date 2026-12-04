@@ -1,0 +1,102 @@
+"""内容哈希缓存：同一 URL 二次请求命中本地文件，并校验哈希。"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+
+import httpx
+
+from .security import DEFAULT_MAX_DOWNLOAD_BYTES, download
+
+
+def default_home() -> Path:
+    return Path(os.environ.get("GEOBOUNDARY_HOME", "~/.geoboundary")).expanduser()
+
+
+@dataclass(frozen=True)
+class CacheEntry:
+    path: Path
+    sha256: str
+    url: str
+    from_cache: bool
+
+
+class Cache:
+    def __init__(self, root: Path | None = None) -> None:
+        self.root = Path(root) if root is not None else default_home() / "cache"
+        self.root.mkdir(parents=True, exist_ok=True)
+
+    @staticmethod
+    def _key(url: str) -> str:
+        return hashlib.sha256(url.encode("utf-8")).hexdigest()[:32]
+
+    def get(
+        self,
+        url: str,
+        *,
+        client: httpx.Client,
+        max_bytes: int = DEFAULT_MAX_DOWNLOAD_BYTES,
+        refresh: bool = False,
+    ) -> CacheEntry:
+        entry_dir = self.root / self._key(url)
+        meta_path = entry_dir / "meta.json"
+        if not refresh and meta_path.exists():
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            cached_path = self.root / meta["sha256"]
+            if cached_path.exists():
+                actual = _sha256_file(cached_path)
+                if actual == meta["sha256"]:
+                    return CacheEntry(
+                        path=cached_path,
+                        sha256=actual,
+                        url=url,
+                        from_cache=True,
+                    )
+            # 缓存损坏：移除元数据后重新获取
+            meta_path.unlink(missing_ok=True)
+
+        entry_dir.mkdir(parents=True, exist_ok=True)
+        tmp_path = entry_dir / "download.tmp"
+        result = download(url, tmp_path, client=client, max_bytes=max_bytes)
+        final_path = self.root / result.sha256
+        os.replace(tmp_path, final_path)
+        meta = {
+            "url": url,
+            "sha256": result.sha256,
+            "size_bytes": result.size_bytes,
+            "content_type": result.content_type,
+            "fetched_at": datetime.now(UTC).isoformat(),
+        }
+        meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+        return CacheEntry(path=final_path, sha256=result.sha256, url=url, from_cache=False)
+
+    def put_bytes(self, url: str, data: bytes) -> CacheEntry:
+        entry_dir = self.root / self._key(url)
+        entry_dir.mkdir(parents=True, exist_ok=True)
+        digest = hashlib.sha256(data).hexdigest()
+        final_path = self.root / digest
+        final_path.write_bytes(data)
+        meta = {
+            "url": url,
+            "sha256": digest,
+            "size_bytes": len(data),
+            "content_type": None,
+            "fetched_at": datetime.now(UTC).isoformat(),
+        }
+        (entry_dir / "meta.json").write_text(
+            json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        return CacheEntry(path=final_path, sha256=digest, url=url, from_cache=False)
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 256), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
