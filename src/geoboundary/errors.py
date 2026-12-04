@@ -62,6 +62,32 @@ class ValidationInputError(GeoBoundaryError):
         super().__init__(code="invalid_input", message=message, **kwargs)
 
 
+class AmbiguousRegionError(GeoBoundaryError):
+    """请求命中多个区域时拒绝静默选择，并携带候选供调用方确认。"""
+
+    candidates: list[dict[str, Any]]
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        candidates: list[dict[str, Any]],
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(code="ambiguous_region", message=message, **kwargs)
+        self.candidates = candidates
+
+    def to_dict(self) -> dict[str, object]:
+        payload = super().to_dict()
+        payload["candidates"] = list(self.candidates)
+        return payload
+
+
+class OptionalDependencyError(GeoBoundaryError):
+    def __init__(self, message: str, **kwargs: Any) -> None:
+        super().__init__(code="missing_optional_dependency", message=message, **kwargs)
+
+
 class LicenseBlockedError(GeoBoundaryError):
     def __init__(self, message: str, **kwargs: Any) -> None:
         super().__init__(code="license_blocked", message=message, **kwargs)

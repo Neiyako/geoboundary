@@ -1,0 +1,67 @@
+{
+  "additionalProperties": false,
+  "description": "几何处理策略与前后计数；用于证明反经线/多部件/空洞处理没有静默丢数据。",
+  "properties": {
+    "strategy": {
+      "title": "Strategy",
+      "type": "string"
+    },
+    "features": {
+      "default": 0,
+      "title": "Features",
+      "type": "integer"
+    },
+    "parts": {
+      "default": 0,
+      "title": "Parts",
+      "type": "integer"
+    },
+    "holes": {
+      "default": 0,
+      "title": "Holes",
+      "type": "integer"
+    },
+    "invalid_before": {
+      "default": 0,
+      "title": "Invalid Before",
+      "type": "integer"
+    },
+    "invalid_after": {
+      "default": 0,
+      "title": "Invalid After",
+      "type": "integer"
+    },
+    "empty_before": {
+      "default": 0,
+      "title": "Empty Before",
+      "type": "integer"
+    },
+    "empty_after": {
+      "default": 0,
+      "title": "Empty After",
+      "type": "integer"
+    },
+    "antimeridian_fixed": {
+      "default": 0,
+      "title": "Antimeridian Fixed",
+      "type": "integer"
+    },
+    "make_valid_applied": {
+      "default": 0,
+      "title": "Make Valid Applied",
+      "type": "integer"
+    },
+    "notes": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+    }
+  },
+  "required": [
+    "strategy"
+  ],
+  "title": "GeometryProfile",
+  "type": "object"
+}

@@ -41,6 +41,18 @@
       "default": null,
       "title": "Iso3"
     },
+    "iso2": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Iso2"
+    },
     "source": {
       "title": "Source",
       "type": "string"
@@ -108,6 +120,11 @@
       ],
       "default": null,
       "title": "Definition Note"
+    },
+    "fetchable": {
+      "default": true,
+      "title": "Fetchable",
+      "type": "boolean"
     },
     "evidence": {
       "items": {

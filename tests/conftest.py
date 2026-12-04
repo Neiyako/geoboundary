@@ -10,9 +10,135 @@ import pytest
 from geoboundary.cache import Cache
 from geoboundary.sources.geoboundaries import CATALOG_URL, GeoBoundariesSource
 from geoboundary.sources.naturalearth import NaturalEarthFile, NaturalEarthSource
+from geoboundary.sources.osm import OsmSource
+from geoboundary.sources.wkls import WklsSource
 
 FIXTURES = Path(__file__).parent / "fixtures" / "geoboundaries"
 NE_FIXTURES = Path(__file__).parent / "fixtures" / "naturalearth"
+
+FRANKLIN_PA = "11111111-1111-4111-8111-111111111111"
+FRANKLIN_PA_2 = "22222222-2222-4222-8222-222222222222"
+FRANKLIN_OH = "33333333-3333-4333-8333-333333333333"
+PENNSYLVANIA = "44444444-4444-4444-8444-444444444444"
+
+FRANKLIN_ROWS = [
+    {
+        "id": FRANKLIN_PA,
+        "country": "US",
+        "region": "PA",
+        "subtype": "locality",
+        "name_primary": "Franklin",
+        "name_en": "Franklin",
+        "parent_id": None,
+    },
+    {
+        "id": FRANKLIN_PA_2,
+        "country": "US",
+        "region": "PA",
+        "subtype": "county",
+        "name_primary": "Franklin County",
+        "name_en": "Franklin County",
+        "parent_id": None,
+    },
+    {
+        "id": FRANKLIN_OH,
+        "country": "US",
+        "region": "OH",
+        "subtype": "locality",
+        "name_primary": "Franklin",
+        "name_en": "Franklin",
+        "parent_id": None,
+    },
+]
+PENNSYLVANIA_ROW = {
+    "id": PENNSYLVANIA,
+    "country": "US",
+    "region": "PA",
+    "subtype": "region",
+    "name_primary": "Pennsylvania",
+    "name_en": "Pennsylvania",
+    "parent_id": None,
+}
+SQUARE = {
+    "type": "Polygon",
+    "coordinates": [
+        [[-80.1, 41.3], [-79.9, 41.3], [-79.9, 41.5], [-80.1, 41.5], [-80.1, 41.3]]
+    ],
+}
+
+
+class _FakeResult:
+    def __init__(self, rows: list[dict], geojson: dict | None = None) -> None:
+        self._rows = rows
+        self._geojson = geojson
+
+    def to_dicts(self) -> list[dict]:
+        return self._rows
+
+    def geojson(self) -> dict:
+        assert self._geojson is not None
+        return self._geojson
+
+
+class _FakeWklsModule:
+    def search(self, query: str) -> _FakeResult:
+        mapping = {
+            "Franklin": FRANKLIN_ROWS,
+            "PA": [PENNSYLVANIA_ROW],
+            "Pennsylvania": [PENNSYLVANIA_ROW],
+        }
+        return _FakeResult(mapping.get(query, []))
+
+    def by_id(self, row_id: str) -> _FakeResult:
+        rows = [row for row in FRANKLIN_ROWS if row["id"] == row_id]
+        return _FakeResult(
+            rows,
+            {"type": "Feature", "properties": rows[0] if rows else {}, "geometry": SQUARE},
+        )
+
+    def overture_version(self) -> str:
+        return "test-overture"
+
+
+class _FakeFrame:
+    def __init__(self, rows: list[dict]) -> None:
+        self._rows = rows
+
+    def iterrows(self):
+        return list(enumerate(self._rows))
+
+
+class _FakeOsmnx:
+    def geocode_to_gdf(self, query: str, which_result=None) -> _FakeFrame:
+        from shapely.geometry import shape
+
+        return _FakeFrame(
+            [
+                {
+                    "osmid": 1,
+                    "element_type": "relation",
+                    "name": "Dakar",
+                    "display_name": "Dakar, Senegal",
+                    "addresstype": "city",
+                    "geometry": shape(SQUARE),
+                }
+            ]
+        )
+
+    def features_from_place(self, place: str, tags: dict) -> _FakeFrame:
+        from shapely.geometry import shape
+
+        return _FakeFrame(
+            [
+                {
+                    "osmid": 1,
+                    "element_type": "relation",
+                    "name": "Dakar",
+                    "admin_level": "8",
+                    "geometry": shape(SQUARE),
+                }
+            ]
+        )
 
 
 @pytest.fixture
@@ -135,3 +261,19 @@ def ne_source_factory(tmp_path, ne_records):
         )
 
     return build
+
+
+@pytest.fixture
+def fake_wkls_source(tmp_path):
+    return WklsSource(
+        wkls_module=_FakeWklsModule(),
+        dataset_root=tmp_path / "wkls-datasets",
+    )
+
+
+@pytest.fixture
+def fake_osm_source(tmp_path):
+    return OsmSource(
+        osmnx_module=_FakeOsmnx(),
+        dataset_root=tmp_path / "osm-datasets",
+    )

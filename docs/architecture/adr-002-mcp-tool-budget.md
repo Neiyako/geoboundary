@@ -43,3 +43,12 @@ gisMcp 把库 API 平铺成 98 个工具，agent 难以选择，schema 未类型
 - 混合许可：`LicenseSummary` 输出 attribution、share-alike、修改说明的义务并集；ODbL 单独提示。
 - `geoboundary://sources` 返回随包分发的 `data/sources.json`（geoBoundaries、Natural Earth v5.1.2），resource 与 fetch 分发共用同一份注册表。
 - Natural Earth 采用 pooch 风格的固定 SHA-256 注册表，但复用现有 HTTPS/大小上限/安全解压下载路径，不额外引入 pooch 依赖；哈希不匹配即失败，不降级为“下载最新”。
+
+## M2 实现状态（2026-12-04，验收 CONDITIONAL_PASS）
+
+- 工具数量保持 4 个：`resolve_region` 扩展合并 pycountry/geoBoundaries/wkls/OSM/自然区域候选；`fetch_boundary` 增加 `source="wkls"|"osm"`、`osm_ref` 与 `admin_level`。
+- 新增资源 `geoboundary://natural-regions`：自然区域只有策展定义、来源与版本，不带几何。
+- 歧义协议不变：`resolved | ambiguous | not_found`；自然区域命中固定返回 `ambiguous` 且候选 `fetchable=false`。
+- 可选依赖不进入主依赖：`overture` extra 提供 wkls，`osm` extra 提供 osmnx；未安装时解析返回 warning，不中断其他来源。
+- OSM/wkls fetch 统一走 `GeometryProfile`（antimeridian + make_valid），处理计数写入 manifest `processing.geometry`。
+- 许可：OSM ODbL 1.0；Overture Divisions 按 ODbL + CC BY 4.0 并集；导出仍由同一 license 门禁阻断/提示 share-alike。

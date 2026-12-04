@@ -35,3 +35,9 @@
 - `fixtures.json` 记录源 URL、源文件哈希、派生 zip 哈希与要素数。
 - 归属：Made with Natural Earth. Free vector and raster map data @ naturalearthdata.com.
 - 派生 zip 仅含 `.shp/.shx/.dbf/.prj/.cpg`，不随发行包分发。
+
+# Antimeridian fixture
+
+`antimeridian/antimeridian.geojson` 为手工构造的合成几何，不含真实数据或第三方许可：
+一个跨 180° 的多边形、一个带内环空洞的多部件、一个自相交多边形。用于验证
+`antimeridian.fix_geojson` 与 `shapely.make_valid` 的处理策略与计数。

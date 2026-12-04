@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "geoboundary"
-version = "0.2.0"
+version = "0.3.0"
 description = "Agent-facing boundary data composition layer with provenance, license evidence, and quality reports."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -17,11 +17,19 @@ dependencies = [
     "pyproj>=3.6,<4",
     "pyarrow>=23.0.1,<27",
     "mcp>=2.3,<3",
+    "pycountry>=24.6,<27",
+    "antimeridian>=0.4,<1",
 ]
 
 [project.optional-dependencies]
 quality = [
     "geoqc @ git+https://github.com/nandaisnanda/GeoQC@634c295ea558e61e9856d1950da49237cd0b6a08",
+]
+overture = [
+    "wkls>=1.4,<2",
+]
+osm = [
+    "osmnx>=2.2,<3",
 ]
 
 [dependency-groups]

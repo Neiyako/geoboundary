@@ -1,0 +1,39 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {"name": "crosses_antimeridian"},
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [[179.0, 60.0], [-179.0, 60.0], [-179.0, 70.0], [179.0, 70.0], [179.0, 60.0]]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {"name": "multipart_with_hole"},
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [[10.0, 10.0], [12.0, 10.0], [12.0, 12.0], [10.0, 12.0], [10.0, 10.0]],
+            [[10.5, 10.5], [10.5, 11.5], [11.5, 11.5], [11.5, 10.5], [10.5, 10.5]]
+          ],
+          [
+            [[20.0, 20.0], [22.0, 20.0], [22.0, 22.0], [20.0, 22.0], [20.0, 20.0]]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {"name": "invalid_bowtie"},
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[0.0, 0.0], [2.0, 2.0], [2.0, 0.0], [0.0, 2.0], [0.0, 0.0]]]
+      }
+    }
+  ]
+}

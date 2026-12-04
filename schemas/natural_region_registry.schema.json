@@ -1,0 +1,100 @@
+{
+  "$defs": {
+    "NaturalRegionDefinition": {
+      "additionalProperties": false,
+      "description": "自然区域的策展定义；只给出文字定义与来源，不携带多边形。",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "aliases": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Aliases",
+          "type": "array"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "definition": {
+          "title": "Definition",
+          "type": "string"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "source_url": {
+          "title": "Source Url",
+          "type": "string"
+        },
+        "source_version": {
+          "title": "Source Version",
+          "type": "string"
+        },
+        "authority": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Authority"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notes"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "kind",
+        "definition",
+        "source",
+        "source_url",
+        "source_version"
+      ],
+      "title": "NaturalRegionDefinition",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "regions": {
+      "items": {
+        "$ref": "#/$defs/NaturalRegionDefinition"
+      },
+      "title": "Regions",
+      "type": "array"
+    }
+  },
+  "required": [
+    "regions"
+  ],
+  "title": "NaturalRegionRegistry",
+  "type": "object"
+}

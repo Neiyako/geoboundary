@@ -1,0 +1,101 @@
+{
+  "schema_version": "1.0",
+  "regions": [
+    {
+      "id": "tibetan-plateau",
+      "name": "Tibetan Plateau",
+      "aliases": ["Tibet Plateau", "Qinghai-Tibet Plateau", "青藏高原", "西藏高原"],
+      "kind": "plateau",
+      "definition": "亚洲中部的高海拔高原，主体位于中国青藏地区。不同研究以海拔阈值（常见 4000 米或 4500 米）、山系边界或水系集水区界定，边界与面积并不唯一。",
+      "source": "Wikipedia: Tibetan Plateau",
+      "source_url": "https://en.wikipedia.org/wiki/Tibetan_Plateau",
+      "source_version": "Wikipedia article, accessed 2026-12-04（未固定 revision）",
+      "authority": "encyclopedic tertiary source",
+      "notes": "只有一个策展定义，没有单一权威多边形；不得用此记录生成或推断边界。"
+    },
+    {
+      "id": "himalayas",
+      "name": "Himalayas",
+      "aliases": ["Himalaya", "Himalaya Range", "喜马拉雅山脉", "喜马拉雅山"],
+      "kind": "mountain_range",
+      "definition": "由印度板块与欧亚板块碰撞形成的山系，横跨南亚多地。范围随地质、地形或行政边界划分而不同，东西端点没有统一标准。",
+      "source": "Wikipedia: Himalayas",
+      "source_url": "https://en.wikipedia.org/wiki/Himalayas",
+      "source_version": "Wikipedia article, accessed 2026-12-04（未固定 revision）",
+      "authority": "encyclopedic tertiary source",
+      "notes": "策展定义仅用于识别区域意图；不提供山系多边形。"
+    },
+    {
+      "id": "andes",
+      "name": "Andes",
+      "aliases": ["Andes Mountains", "Andean Mountains", "安第斯山脉", "安第斯山"],
+      "kind": "mountain_range",
+      "definition": "南美洲西缘的连续山系，北起加勒比海岸，南至火地岛。按地形、地质或生态边界划分会得到不同范围。",
+      "source": "Wikipedia: Andes",
+      "source_url": "https://en.wikipedia.org/wiki/Andes",
+      "source_version": "Wikipedia article, accessed 2026-12-04（未固定 revision）",
+      "authority": "encyclopedic tertiary source",
+      "notes": "策展定义仅用于识别区域意图；不提供山系多边形。"
+    },
+    {
+      "id": "great-dividing-range",
+      "name": "Great Dividing Range",
+      "aliases": ["Eastern Highlands", "Great Divide", "大分水岭"],
+      "kind": "mountain_range",
+      "definition": "澳大利亚东部的山系与高地，从昆士兰北部延伸至维多利亚州。不同来源对南北端点与连续范围的定义不一致。",
+      "source": "Wikipedia: Great Dividing Range",
+      "source_url": "https://en.wikipedia.org/wiki/Great_Dividing_Range",
+      "source_version": "Wikipedia article, accessed 2026-12-04（未固定 revision）",
+      "authority": "encyclopedic tertiary source",
+      "notes": "策展定义仅用于识别区域意图；不提供山系多边形。"
+    },
+    {
+      "id": "sahara",
+      "name": "Sahara",
+      "aliases": ["Sahara Desert", "撒哈拉沙漠", "撒哈拉"],
+      "kind": "desert",
+      "definition": "北非副热带沙漠。南界与 Sahel 过渡带相邻，随降水与植被年份变化，不同来源给出的范围差异明显。",
+      "source": "Wikipedia: Sahara",
+      "source_url": "https://en.wikipedia.org/wiki/Sahara",
+      "source_version": "Wikipedia article, accessed 2026-12-04（未固定 revision）",
+      "authority": "encyclopedic tertiary source",
+      "notes": "策展定义仅用于识别区域意图；不提供沙漠多边形。"
+    },
+    {
+      "id": "amazon-basin",
+      "name": "Amazon Basin",
+      "aliases": ["Amazon River Basin", "Amazonia", "亚马孙流域", "亚马逊流域"],
+      "kind": "drainage_basin",
+      "definition": "亚马孙河及其支流的集水区。水文集水边界与生态区（Amazonia）边界不同，不同机构给出的范围不一致。",
+      "source": "Wikipedia: Amazon basin",
+      "source_url": "https://en.wikipedia.org/wiki/Amazon_basin",
+      "source_version": "Wikipedia article, accessed 2026-12-04（未固定 revision）",
+      "authority": "encyclopedic tertiary source",
+      "notes": "策展定义仅用于识别区域意图；不提供流域多边形。"
+    },
+    {
+      "id": "yangtze-basin",
+      "name": "Yangtze River Basin",
+      "aliases": ["Yangtze Basin", "Changjiang Basin", "长江流域", "长江水系"],
+      "kind": "drainage_basin",
+      "definition": "长江及其支流的集水区，横跨中国多个省级行政区。河源与上游范围存在不同版本，集水边界需以具体水文数据集为准。",
+      "source": "Wikipedia: Yangtze",
+      "source_url": "https://en.wikipedia.org/wiki/Yangtze",
+      "source_version": "Wikipedia article, accessed 2026-12-04（未固定 revision）",
+      "authority": "encyclopedic tertiary source",
+      "notes": "策展定义仅用于识别区域意图；不提供流域多边形。"
+    },
+    {
+      "id": "caspian-sea",
+      "name": "Caspian Sea",
+      "aliases": ["Caspian", "里海"],
+      "kind": "sea",
+      "definition": "世界最大的内陆水体，被多国环绕。其法律地位（海或湖）与自然地理范围、政治划分并不相同，边界需引用具体协定或数据集。",
+      "source": "Wikipedia: Caspian Sea",
+      "source_url": "https://en.wikipedia.org/wiki/Caspian_Sea",
+      "source_version": "Wikipedia article, accessed 2026-12-04（未固定 revision）",
+      "authority": "encyclopedic tertiary source",
+      "notes": "策展定义仅用于识别区域意图；不提供海域多边形。"
+    }
+  ]
+}

@@ -24,11 +24,12 @@ description: 当需要在 geoBoundaries 与 Natural Earth 之间选择边界数�
 
 ## 选择顺序
 
-1. **层级**：ADM2–ADM5 只有 geoBoundaries；ADM0/ADM1 两源都可。
-2. **覆盖**：Natural Earth 的 ADM1 在 10m 覆盖 251 个国家和地区，50m/110m 仅部分国家；先确认目标国家在所选比例尺内。
+1. **层级**：ADM2–ADM5 只有 geoBoundaries；ADM0/ADM1 两源都可。需要城市/县/乡镇级 Overture 单元时用 wkls；需要 OSM `admin_level` 与实时众包边界时用 OSM。
+2. **覆盖**：Natural Earth 的 ADM1 在 10m 覆盖 251 个国家和地区，50m/110m 仅部分国家；先确认目标国家在所选比例尺内。Overture（wkls）覆盖 country/region/county/locality，OSM 覆盖取决于社区数据完整度。
 3. **许可**：
    - Natural Earth：Public Domain，可商用、再分发、修改；署名非强制但保留。
    - geoBoundaries：逐条读取 `boundaryLicense / licenseSource / licenseDetail`，不得假设统一许可。
+   - OSM：ODbL 1.0，share-alike；Overture（wkls）：ODbL + CC BY 4.0 并集；两者都必须保留 attribution，派生数据库需同许可发布。
    - 未知、`NA`、非标准许可：默认阻断，不得推断为允许。
 4. **时效与权威**：Natural Earth 是编辑汇编、非官方行政边界；geoBoundaries 保留逐条上游来源。需要官方边界时说明来源限制。
 5. **AOI**：只有 Natural Earth 支持 `bbox` 裁剪；裁剪会丢弃完全落在框外的要素，结果会显式记录丢弃数。
@@ -45,6 +46,8 @@ export_boundary(dataset_path | dataset_paths, output_path,
 ```
 
 - `variant` 只用于 geoBoundaries；`scale`/`bbox` 只用于 Natural Earth。
+- wkls 用 `region_ref=<候选 path>`；OSM 用 `region_ref=<place>` + `osm_ref=<候选 id>` + 可选 `admin_level`。
+- OSM 必须返回多边形；只有 point/centroid 时停止，不得用点代替边界。
 - 导出前必须已有 `manifest.json`；没有 manifest 的文件不能证明许可与来源，拒绝导出。
 - 默认 GeoPackage；GeoJSON 强制 EPSG:4326；多数据集导出 GPKG 时为每个数据集保留独立图层。
 

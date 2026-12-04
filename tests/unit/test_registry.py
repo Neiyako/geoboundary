@@ -3,10 +3,10 @@ from __future__ import annotations
 from geoboundary.registry import active_source_ids, find_source, load_registry
 
 
-def test_registry_contains_two_sources():
+def test_registry_contains_four_sources():
     registry = load_registry()
     ids = [entry.id for entry in registry.sources]
-    assert ids == ["geoboundaries", "naturalearth"]
+    assert ids == ["geoboundaries", "naturalearth", "wkls", "osm"]
     assert registry.schema_version == "1.0"
 
 
@@ -23,5 +23,20 @@ def test_naturalearth_registry_metadata():
 
 
 def test_active_sources():
-    assert active_source_ids(load_registry()) == ["geoboundaries", "naturalearth"]
+    assert active_source_ids(load_registry()) == [
+        "geoboundaries",
+        "naturalearth",
+        "wkls",
+        "osm",
+    ]
     assert find_source(load_registry(), "missing") is None
+
+
+def test_optional_sources_registered():
+    registry = load_registry()
+    wkls = find_source(registry, "wkls")
+    osm = find_source(registry, "osm")
+    assert wkls is not None and "ODbL" in (wkls.license or "")
+    assert wkls.notes and "overture" in wkls.notes
+    assert osm is not None and "ODbL" in (osm.license or "")
+    assert osm.notes and "centroid" in osm.notes

@@ -8,8 +8,28 @@
           "type": "string"
         },
         "iso3": {
-          "title": "Iso3",
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Iso3"
+        },
+        "iso2": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Iso2"
         },
         "adm_level": {
           "title": "Adm Level",
@@ -140,7 +160,6 @@
       },
       "required": [
         "source_id",
-        "iso3",
         "adm_level",
         "name",
         "license",

@@ -30,6 +30,36 @@
       "freshness": "Natural Earth v5.1.2（hash-pinned static files）",
       "status": "active",
       "notes": "AOI 裁剪需显式传 bbox；Natural Earth 不发布 admUnitCount，不能据此断言完整性。"
+    },
+    {
+      "id": "wkls",
+      "name": "Overture Maps Divisions (wkls)",
+      "provider": "Overture Maps Foundation via wkls",
+      "coverage": "全球行政单元：country / region / county / locality；本地元数据可离线搜索",
+      "levels": ["country", "dependency", "region", "county", "localadmin", "locality"],
+      "variants": ["geojson"],
+      "endpoint": "https://overturemaps.org/",
+      "license": "ODbL 1.0 + CC BY 4.0（按 Divisions 来源并集；ODbL share-alike）",
+      "attribution": "© OpenStreetMap contributors (ODbL 1.0); Overture Maps Foundation; geoBoundaries, Esri Community Maps, LINZ (CC BY 4.0)",
+      "authority": "Overture Divisions 合成数据；不是官方行政边界",
+      "freshness": "Overture release（自动检测或 WKLS_OVERTURE_VERSION 固定）",
+      "status": "active",
+      "notes": "需安装 optional extra `overture`；解析只读本地元数据，按 id 取几何；不得把 Overture 当官方边界。"
+    },
+    {
+      "id": "osm",
+      "name": "OpenStreetMap administrative boundaries (osmnx)",
+      "provider": "OpenStreetMap contributors via osmnx / Nominatim / Overpass",
+      "coverage": "全球 OSM 行政边界；按 place 与 admin_level 查询",
+      "levels": ["admin_level=2..12"],
+      "variants": ["geojson"],
+      "endpoint": "https://www.openstreetmap.org/",
+      "license": "Open Database License (ODbL) 1.0",
+      "attribution": "© OpenStreetMap contributors",
+      "authority": "OSM 社区众包；非官方行政边界，时效与完整性不保证",
+      "freshness": "live OSM（每次查询当前数据）",
+      "status": "active",
+      "notes": "需安装 optional extra `osm`；只返回多边形，拒绝 centroid；admin_level 必须可追溯。"
     }
   ]
 }

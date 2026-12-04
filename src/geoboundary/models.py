@@ -79,11 +79,13 @@ class RegionCandidate(GeoModel):
     level: str | None = None
     parent: str | None = None
     iso3: str | None = None
+    iso2: str | None = None
     source: str
     id: str | None = None
     path: str | None = None
     bbox: tuple[float, float, float, float] | None = None
     definition_note: str | None = None
+    fetchable: bool = True
     evidence: list[str] = Field(default_factory=list)
 
 
@@ -91,7 +93,45 @@ class ResolveResult(GeoModel):
     status: ResolveStatus
     query: str
     candidates: list[RegionCandidate] = Field(default_factory=list)
+    sources_queried: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
     message: str | None = None
+
+
+class NaturalRegionDefinition(GeoModel):
+    """自然区域的策展定义；只给出文字定义与来源，不携带多边形。"""
+
+    id: str
+    name: str
+    aliases: list[str] = Field(default_factory=list)
+    kind: str
+    definition: str
+    source: str
+    source_url: str
+    source_version: str
+    authority: str | None = None
+    notes: str | None = None
+
+
+class NaturalRegionRegistry(GeoModel):
+    schema_version: str = "1.0"
+    regions: list[NaturalRegionDefinition]
+
+
+class GeometryProfile(GeoModel):
+    """几何处理策略与前后计数；用于证明反经线/多部件/空洞处理没有静默丢数据。"""
+
+    strategy: str
+    features: int = 0
+    parts: int = 0
+    holes: int = 0
+    invalid_before: int = 0
+    invalid_after: int = 0
+    empty_before: int = 0
+    empty_after: int = 0
+    antimeridian_fixed: int = 0
+    make_valid_applied: int = 0
+    notes: list[str] = Field(default_factory=list)
 
 
 class FetchProvenance(GeoModel):
@@ -107,7 +147,8 @@ class FetchProvenance(GeoModel):
 
 class BoundaryRecord(GeoModel):
     source_id: str
-    iso3: str
+    iso3: str | None = None
+    iso2: str | None = None
     adm_level: str
     boundary_id: str | None = None
     name: str
@@ -241,9 +282,12 @@ __all__ = [
     "FetchProvenance",
     "FetchResult",
     "GeoModel",
+    "GeometryProfile",
     "LicenseEvidence",
     "LicenseObligations",
     "LicenseSummary",
+    "NaturalRegionDefinition",
+    "NaturalRegionRegistry",
     "QualityCheck",
     "QualityReport",
     "RegionCandidate",

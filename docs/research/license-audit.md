@@ -281,7 +281,7 @@ GeoBoundary 定位为 Skills + MCP 组合层，许可能力应体现为“证据
 4. Overture Divisions 的版本保留策略与长期可复现性（release 只保留两个）。
 5. GeoBoundary 自身代码/文档采用何种开源许可（建议代码 Apache-2.0 或 MIT；需项目所有者决定）。
 6. 依赖树中 GDAL 第三方组件的完整许可清单与再分发义务。
-7. 运行时依赖（pyarrow/httpx/requests/pooch/osmnx/antimeridian/pycountry）尚未逐项读 LICENSE 原文；CI 门禁前需完成。
+7. 运行时依赖（pyarrow/httpx/requests/pooch/osmnx/antimeridian/pycountry）尚未逐项读 LICENSE 原文；CI 门禁前需完成。M2 已核对包元数据：pycountry LGPL-2.1-only、antimeridian Apache-2.0、wkls Apache-2.0、osmnx MIT，详见 `docs/architecture/m2-verification.md` §3。
 8. 测试 fixture 的数据许可/归属清单尚未建立；优先使用 PD/CC0 或合成数据，其他记录只存哈希 + 获取说明。
 
 ## 7. 来源索引
