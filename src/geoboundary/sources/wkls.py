@@ -23,6 +23,7 @@ from ..cache import default_home
 from ..countries import iso2_for_iso3, iso3_for_iso2
 from ..errors import NotFoundError, OptionalDependencyError, ValidationInputError
 from ..geometry import normalize_geometry
+from ..lockfile import write_lockfile
 from ..models import (
     BoundaryRecord,
     DatasetLayer,
@@ -190,6 +191,7 @@ class WklsSource:
             },
         )
         manifest_path.write_text(manifest.model_dump_json(indent=2), encoding="utf-8")
+        write_lockfile(dataset_dir, manifest)
         return FetchResult(
             dataset_path=str(boundary_path),
             manifest_path=str(manifest_path),

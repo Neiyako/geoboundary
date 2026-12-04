@@ -1,0 +1,42 @@
+......................ss........s....................................... [ 25%]
+.................................ss..................................... [ 50%]
+........................................................................ [ 75%]
+.....................................................................    [100%]
+=============================== warnings summary ===============================
+tests/unit/test_quality_m3.py::test_multilayer_gpkg_fallback_is_flagged
+  /Users/apple/Desktop/untitled folder/.claude/worktrees/cranky-nash-5d1c91/.venv/lib/python3.13/site-packages/pyogrio/geopandas.py:382: UserWarning: More than one layer found in 'multi.gpkg': 'alpha' (default), 'beta'. Specify layer parameter to avoid this warning.
+    result = read_func(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+SKIPPED [1] tests/live/test_live_cross_source.py:25: 需要真实网络；设置 GEOBOUNDARY_LIVE=1 运行
+SKIPPED [1] tests/live/test_live_sources.py:25: 需要真实网络；设置 GEOBOUNDARY_LIVE=1 运行
+SKIPPED [1] tests/unit/test_cgaz.py:289: 需要真实网络；设置 GEOBOUNDARY_LIVE=1 运行
+SKIPPED [1] tests/unit/test_examples.py:48: could not import 'matplotlib': No module named 'matplotlib'
+SKIPPED [1] tests/unit/test_examples.py:58: could not import 'matplotlib': No module named 'matplotlib'
+280 passed, 5 skipped, 1 warning in 5.22s
+== ruff ==
+All checks passed!
+== mypy ==
+Success: no issues found in 29 source files
+== schemas ==
+schema check passed (26 schemas)
+== skills ==
+OK: 5 skill file(s), 9 tool call(s), 6 registered tool(s)
+== license ==
+pydantic                 2.14.4       MIT                      ok
+httpx                    0.29.0       BSD-3-Clause             ok
+geopandas                1.2.1        BSD-3-Clause             ok
+pyogrio                  0.13.0       MIT License              ok
+shapely                  2.2.0        BSD-3-Clause             ok
+pyproj                   3.8.0        MIT                      ok
+pyarrow                  26.0.1       Apache-2.0               ok
+mcp                      2.3.0        MIT                      ok
+pycountry                26.2.16      LGPL-2.1-only            ok
+antimeridian             0.5.0        Apache-2.0               ok
+typer                    0.29.3       MIT                      ok
+geoqc                    0.2.0        MIT                      ok
+wkls                     -            -                        not_installed
+osmnx                    -            -                        not_installed
+
+license audit passed (14 packages)

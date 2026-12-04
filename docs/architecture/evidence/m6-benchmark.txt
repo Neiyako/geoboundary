@@ -1,0 +1,16 @@
+[
+  {
+    "units": 1000,
+    "fingerprint_s": 0.005,
+    "compare_s": 0.536,
+    "coverage_s": 0.033,
+    "validate_s": 0.19
+  },
+  {
+    "units": 5000,
+    "fingerprint_s": 0.018,
+    "compare_s": 9.572,
+    "coverage_s": 0.154,
+    "validate_s": 0.387
+  }
+]

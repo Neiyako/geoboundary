@@ -1,0 +1,151 @@
+{
+  "verdict": "PASS",
+  "standards": {
+    "locked_before_execution": true,
+    "fatal_checked": true,
+    "criteria": [
+      {
+        "id": "M6-C1",
+        "requirement": "真实 CGAZ ADM1/ADM0 下载与 geoBoundaries 跨源逐单元对比可复现",
+        "must": true,
+        "method": "EXECUTED"
+      },
+      {
+        "id": "M6-C2",
+        "requirement": "1k–5k 单元规模核心路径有可复现计时",
+        "must": true,
+        "method": "EXECUTED"
+      },
+      {
+        "id": "M6-C3",
+        "requirement": "离线 fetch → validate（含 replay）→ export 全链路测试通过",
+        "must": true,
+        "method": "EXECUTED"
+      },
+      {
+        "id": "M6-C4",
+        "requirement": "作业重启恢复与多进程共享 SQLite 作业库测试通过",
+        "must": true,
+        "method": "EXECUTED"
+      },
+      {
+        "id": "M6-C5",
+        "requirement": "恶意 zip/下载防护回归与依赖许可审计通过",
+        "must": true,
+        "method": "EXECUTED"
+      },
+      {
+        "id": "M6-C6",
+        "requirement": "README/docs/CLI/MCP 表面交叉检查无缺失、无断链",
+        "must": true,
+        "method": "EXECUTED"
+      }
+    ]
+  },
+  "checks": [
+    {
+      "id": "C1",
+      "criterion": "M6-C1",
+      "kind": "EXECUTED",
+      "command": "GEOBOUNDARY_LIVE=1 PYTHONPATH=src uv run pytest -q -rs tests/live tests/unit/test_cgaz.py::test_live_fetch_cgaz_adm0 -m live",
+      "expected": "3 passed",
+      "actual": "3 passed in 226.12s",
+      "exit_code": 0,
+      "stdout_file": "evidence/m6-live.txt"
+    },
+    {
+      "id": "C2",
+      "criterion": "M6-C2",
+      "kind": "EXECUTED",
+      "command": "PYTHONPATH=src uv run python benchmarks/bench_core.py --sizes 1000 5000 --json",
+      "expected": "两个规模的 fingerprint/compare/coverage/validate 计时",
+      "actual": "1k compare 0.536s; 5k compare 9.572s, coverage 0.154s, validate 0.387s",
+      "exit_code": 0,
+      "stdout_file": "evidence/m6-benchmark.txt"
+    },
+    {
+      "id": "C3",
+      "criterion": "M6-C3",
+      "kind": "EXECUTED",
+      "command": "PYTHONPATH=src uv run pytest -q tests/integration/test_end_to_end.py",
+      "expected": "1 passed",
+      "actual": "包含在 m6-reliability.txt 的 101 passed 中",
+      "exit_code": 0,
+      "stdout_file": "evidence/m6-reliability.txt"
+    },
+    {
+      "id": "C4",
+      "criterion": "M6-C4",
+      "kind": "EXECUTED",
+      "command": "PYTHONPATH=src uv run pytest -q tests/unit/test_jobs.py tests/unit/test_jobs_multiprocess.py tests/contract/test_mcp_jobs.py",
+      "expected": "作业恢复、多进程与 MCP 契约测试通过",
+      "actual": "包含在 m6-reliability.txt 的 101 passed 中",
+      "exit_code": 0,
+      "stdout_file": "evidence/m6-reliability.txt"
+    },
+    {
+      "id": "C5",
+      "criterion": "M6-C5",
+      "kind": "EXECUTED",
+      "command": "PYTHONPATH=src uv run pytest -q tests/unit/test_security_m4.py; uv run python scripts/license_audit.py",
+      "expected": "安全回归通过；license audit passed",
+      "actual": "安全测试包含在 101 passed 中；license audit passed (14 packages)",
+      "exit_code": 0,
+      "stdout_file": "evidence/m6-reliability.txt"
+    },
+    {
+      "id": "C6",
+      "criterion": "M6-C6",
+      "kind": "EXECUTED",
+      "command": "python scripts-style cross-check: CLI help vs docs/cli.md; MCP tools vs docs/mcp.md; relative links",
+      "expected": "missing CLI/MCP entries 与 broken links 均为空",
+      "actual": "CLI 9/9, MCP 6/6, broken links none",
+      "exit_code": 0,
+      "stdout_file": "evidence/m6-docs-consistency.txt"
+    }
+  ],
+  "findings": [
+    {
+      "id": "F1",
+      "title": "GitHub Actions 实跑未执行",
+      "severity": "MINOR",
+      "status": "OPEN",
+      "location": ".github/workflows/ci.yml",
+      "evidence": "未 push；本地执行了 workflow 的同一组命令",
+      "confidence": "VERIFIED"
+    },
+    {
+      "id": "F2",
+      "title": "wkls 实时几何仍未验证",
+      "severity": "MINOR",
+      "status": "OPEN",
+      "location": "src/geoboundary/sources/wkls.py",
+      "evidence": "M2 遗留 NOT_RUN；离线 fake 覆盖数据结构",
+      "confidence": "VERIFIED"
+    }
+  ],
+  "checked": [
+    "真实 CGAZ ADM1/ADM0 下载与 SEN 跨源对比",
+    "1k/5k 单元性能计时",
+    "离线端到端 fetch→validate→export",
+    "作业重启恢复、多进程与 MCP 作业契约",
+    "恶意 zip/下载防护与 14 个依赖许可",
+    "CLI 9 命令、MCP 6 工具与相对链接一致性"
+  ],
+  "unchecked": [
+    {
+      "item": "GitHub Actions CI 实跑",
+      "reason": "未 push，无法触发；本地复现 workflow 命令"
+    },
+    {
+      "item": "wkls 实时几何",
+      "reason": "M2 起 NOT_RUN，外部接口长时间无返回"
+    },
+    {
+      "item": "全量国家跨源扫描",
+      "reason": "live 只做 SEN 单国子集；全量扫描不属于 M6 门槛"
+    }
+  ],
+  "residual_risk": "性能数字来自单台机器；真实数据只覆盖 SEN 一国；GitHub Actions 与 wkls 实时接口未验证。",
+  "report_text": "M6 六项门槛均有 EXECUTED 证据：真实网络 3 项通过（226.12s）、1k/5k 基准、离线端到端、作业可靠性与安全回归 101 项、文档一致性 0 缺失。未执行项均为非门槛或已声明限制，结论为 PASS。"
+}

@@ -1,0 +1,149 @@
+{
+  "verdict": "CONDITIONAL_PASS",
+  "standards": {
+    "locked_before_execution": true,
+    "fatal_checked": true,
+    "criteria": [
+      {
+        "id": "M5-C1",
+        "requirement": "Python SDK 提供同步/异步 fetch、validate、export，并有离线测试",
+        "must": true,
+        "method": "EXECUTED"
+      },
+      {
+        "id": "M5-C2",
+        "requirement": "CLI 覆盖 fetch/job/plan/validate/inspect/export/providers/sources/cache，退出码与 JSON 契约有测试",
+        "must": true,
+        "method": "EXECUTED"
+      },
+      {
+        "id": "M5-C3",
+        "requirement": "三个示例脚本可导入、可解析参数，pygmt handoff 可写出文件",
+        "must": true,
+        "method": "EXECUTED"
+      },
+      {
+        "id": "M5-C4",
+        "requirement": "wheel 与 sdist 不含 tests/ 或数据集文件，隔离环境可安装并启动 CLI",
+        "must": true,
+        "method": "EXECUTED"
+      },
+      {
+        "id": "M5-C5",
+        "requirement": "全量测试、ruff、mypy、schema、skill 引用与依赖许可审计通过",
+        "must": true,
+        "method": "EXECUTED"
+      },
+      {
+        "id": "M5-C6",
+        "requirement": "GitHub Actions 上 CI 全绿",
+        "must": true,
+        "method": "EXECUTED"
+      }
+    ]
+  },
+  "checks": [
+    {
+      "id": "C1",
+      "criterion": "M5-C1",
+      "kind": "EXECUTED",
+      "command": "PYTHONPATH=src uv run pytest -q tests/unit/test_sdk.py",
+      "expected": "18 passed",
+      "actual": "18 passed in 0.57s",
+      "exit_code": 0
+    },
+    {
+      "id": "C2",
+      "criterion": "M5-C2",
+      "kind": "EXECUTED",
+      "command": "PYTHONPATH=src uv run pytest -q tests/unit/test_cli.py",
+      "expected": "37 passed",
+      "actual": "37 passed in 0.90s",
+      "exit_code": 0
+    },
+    {
+      "id": "C3",
+      "criterion": "M5-C3",
+      "kind": "EXECUTED",
+      "command": "PYTHONPATH=src uv run pytest -q tests/unit/test_examples.py",
+      "expected": "6 passed, 2 skipped",
+      "actual": "6 passed, 2 skipped in 1.03s",
+      "exit_code": 0
+    },
+    {
+      "id": "C4",
+      "criterion": "M5-C4",
+      "kind": "EXECUTED",
+      "command": "uv build && python artifact gate (wheel 35 members / sdist 102 members)",
+      "expected": "artifact check passed; no tests or dataset files",
+      "actual": "artifact check passed; wheel 115440 B, sdist 235783 B",
+      "exit_code": 0,
+      "stdout_file": "evidence/m5-artifacts.txt"
+    },
+    {
+      "id": "C5",
+      "criterion": "M5-C4",
+      "kind": "EXECUTED",
+      "command": "uv run --isolated --no-project --with ./dist/geoboundary-0.5.0-py3-none-any.whl geoboundary --version",
+      "expected": "geoboundary 0.5.0",
+      "actual": "Installed 51 packages in 111ms; geoboundary 0.5.0",
+      "exit_code": 0,
+      "stdout_file": "evidence/m5-wheel-install.txt"
+    },
+    {
+      "id": "C6",
+      "criterion": "M5-C5",
+      "kind": "EXECUTED",
+      "command": "pytest -q -rs; ruff check .; mypy src; check_schemas.py; check_skills.py; license_audit.py",
+      "expected": "280 passed, 5 skipped; all static gates pass",
+      "actual": "280 passed, 5 skipped; ruff/mypy/schema/skill/license all pass",
+      "exit_code": 0,
+      "stdout_file": "evidence/m5-gates.txt"
+    },
+    {
+      "id": "C7",
+      "criterion": "M5-C6",
+      "kind": "NOT_RUN",
+      "not_executed_reason": "未 push，GitHub Actions 未触发；本地执行了 workflow 中的同一组命令并通过"
+    }
+  ],
+  "findings": [
+    {
+      "id": "F1",
+      "title": "Cartopy/PyGMT 示例渲染未执行",
+      "severity": "MINOR",
+      "status": "OPEN",
+      "location": "tests/unit/test_examples.py:48",
+      "evidence": "pytest -rs 显示 2 skipped：未安装 matplotlib/cartopy；仅验证导入、参数与 handoff 文件",
+      "confidence": "VERIFIED"
+    },
+    {
+      "id": "F2",
+      "title": "GitHub Actions 实跑未执行",
+      "severity": "MINOR",
+      "status": "OPEN",
+      "location": ".github/workflows/ci.yml",
+      "evidence": "workflow 文件存在，但本会话未 push，无 Actions 运行记录",
+      "confidence": "VERIFIED"
+    }
+  ],
+  "checked": [
+    "SDK 同步/异步接口与 18 项离线测试",
+    "CLI 9 个用户命令 + 隐藏 _run-job 与 37 项测试",
+    "三个示例脚本导入、参数解析与 pygmt handoff",
+    "wheel/sdist 成员清单与隔离安装启动",
+    "全量测试、ruff、mypy、26 schema、5 skill、14 依赖许可"
+  ],
+  "unchecked": [
+    {
+      "item": "GitHub Actions CI 实跑",
+      "reason": "未 push 到远程，无法触发；本地复现了 workflow 命令"
+    },
+    {
+      "item": "Cartopy/PyGMT 实际渲染",
+      "reason": "运行环境未安装 cartopy/pygmt，测试按可选依赖跳过"
+    }
+  ],
+  "residual_risk": "CI YAML 在 GitHub 运行器上的行为未验证；绘图示例只验证到 handoff 层，真实渲染可能因可选依赖版本差异失败。",
+  "report_text": "M5 达标项：SDK、CLI、示例骨架、文档与发布产物均有本地可复现证据；280 项测试通过，产物不含 tests/ 与数据集，隔离安装可启动。CI 实跑与 Cartopy/PyGMT 渲染未执行，按证据规则不计入通过，因此结论为 CONDITIONAL_PASS。"
+}

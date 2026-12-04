@@ -1,0 +1,24 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "category": {
+      "title": "Category",
+      "type": "string"
+    },
+    "score": {
+      "title": "Score",
+      "type": "number"
+    },
+    "issue_count": {
+      "title": "Issue Count",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "category",
+    "score",
+    "issue_count"
+  ],
+  "title": "QualityCategoryScore",
+  "type": "object"
+}

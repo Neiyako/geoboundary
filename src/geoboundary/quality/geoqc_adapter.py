@@ -1,8 +1,9 @@
-"""边界质量报告：优先 GeoQC，缺失时用内置 Shapely 检查并披露后端。"""
+"""边界质量报告：优先 GeoQC（文件级/内存级），缺失时回退内置 Shapely 检查。"""
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import hashlib
+import json
 from pathlib import Path
 from typing import Any
 
@@ -11,10 +12,14 @@ import shapely
 from shapely.validation import explain_validity
 
 from ..errors import ValidationInputError
+from ..fingerprint import frame_fingerprint
 from ..models import (
     CheckStatus,
+    QualityCategoryScore,
     QualityCheck,
+    QualityIssue,
     QualityReport,
+    RepairRecord,
     derive_verdict,
     summarize_checks,
     utc_now,
@@ -23,9 +28,24 @@ from ..models import (
 _GEOMETRY_TYPES = {"Polygon", "MultiPolygon"}
 _STATUS_MAP = {
     "passed": CheckStatus.PASS,
+    "pass": CheckStatus.PASS,
     "failed": CheckStatus.FAIL,
+    "fail": CheckStatus.FAIL,
     "error": CheckStatus.FAIL,
     "skipped": CheckStatus.SKIPPED,
+    "not_run": CheckStatus.NOT_RUN,
+}
+_FAIL_SEVERITIES = {"error", "critical", "fatal"}
+_WARN_SEVERITIES = {"warning", "warn"}
+_PROFILE_PRESETS = {
+    "parcel": "parcel",
+    "road": "road",
+    "road-network": "road",
+    "admin-boundary": "admin_boundary",
+    "admin_boundary": "admin_boundary",
+    "administrative-boundary": "admin_boundary",
+    "point-survey": "point_survey",
+    "point_survey": "point_survey",
 }
 
 
@@ -36,70 +56,239 @@ def validate_dataset(dataset_path: str | Path, *, profile: str | None = None) ->
             f"数据集不存在：{path}",
             suggestions=["先调用 fetch_boundary，或传入可读的本地路径"],
         )
+    data_path = _resolve_data_path(path)
     try:
-        frame = gpd.read_file(path)
+        if data_path.suffix.casefold() == ".parquet":
+            frame = gpd.read_parquet(data_path)
+        else:
+            frame = gpd.read_file(data_path)
     except Exception as exc:
         raise ValidationInputError(
             f"无法读取数据集：{exc}",
             suggestions=["确认格式受 pyogrio 支持（GeoJSON/GPKG/Parquet）"],
         ) from exc
 
-    backend = "builtin"
-    checks: list[QualityCheck]
-    audit_geodataframe: Callable[..., Any] | None = None
-    try:
-        from geoqc import audit_geodataframe as _audit_geodataframe
-    except ImportError:
-        pass
+    fingerprint = frame_fingerprint(frame)
+    repairs, repair_notes = _load_repairs(path, data_path)
+    geoqc = _run_geoqc(data_path, frame, profile)
+    if geoqc is not None:
+        backend, checks, issues, quality_score, category_scores, schema_version = geoqc
     else:
-        audit_geodataframe = _audit_geodataframe
-
-    if audit_geodataframe is not None:
-        try:
-            result = audit_geodataframe(
-                frame,
-                dataset_name=path.stem,
-                preset=profile or None,
-            )
-            checks = _map_geoqc(result)
-            backend = "geoqc"
-        except Exception as exc:
-            checks = _builtin_checks(frame)
-            checks.append(
-                QualityCheck(
-                    check_id="geoqc.run",
-                    category="backend",
-                    status=CheckStatus.NOT_RUN,
-                    message=f"GeoQC 执行失败，已回退内置检查：{exc}",
-                )
-            )
-            backend = "builtin+fallback"
-    else:
+        backend = "builtin"
         checks = _builtin_checks(frame)
+        issues = []
+        quality_score = None
+        category_scores = []
+        schema_version = None
 
+    if repair_notes:
+        checks.append(
+            QualityCheck(
+                check_id="manifest.repairs",
+                category="manifest",
+                status=CheckStatus.WARN,
+                message=f"manifest 有 {len(repair_notes)} 条修复记录无法使用",
+                evidence="; ".join(repair_notes[:5]),
+            )
+        )
     verdict = derive_verdict(checks)
     return QualityReport(
-        dataset_path=str(path),
+        dataset_path=str(data_path),
         backend=backend,
         generated_at=utc_now(),
         checks=checks,
         verdict=verdict,
         summary=summarize_checks(checks),
+        dataset_fingerprint=fingerprint,
+        geoqc_schema_version=schema_version,
+        quality_score=quality_score,
+        category_scores=category_scores,
+        issues=issues,
+        repairs=repairs,
     )
 
 
-def _map_geoqc(result: Any) -> list[QualityCheck]:
-    checks: list[QualityCheck] = []
-    for item in getattr(result, "checks", ()):
+def _resolve_data_path(path: Path) -> Path:
+    if not path.is_dir():
+        return path
+    manifest_path = path / "manifest.json"
+    if manifest_path.is_file():
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except Exception:
+            manifest = None
+        if isinstance(manifest, dict):
+            raw_layers = manifest.get("layers") or []
+            for layer in raw_layers:
+                if not isinstance(layer, dict) or not isinstance(layer.get("path"), str):
+                    continue
+                candidate = path / layer["path"]
+                if candidate.is_file():
+                    return candidate
+    candidates = [
+        candidate
+        for pattern in ("*.geojson", "*.gpkg", "*.parquet")
+        for candidate in sorted(path.glob(pattern))
+        if candidate.is_file()
+    ]
+    if len(candidates) > 1:
+        names = ", ".join(item.name for item in candidates[:8])
+        raise ValidationInputError(
+            f"dataset 目录包含多个候选边界文件，无法确定审计对象：{names}",
+            suggestions=["传入具体的文件路径", "或在 manifest.layers[].path 中声明唯一图层"],
+        )
+    if candidates:
+        return candidates[0]
+    raise ValidationInputError(
+        f"dataset 目录中没有可读取的边界文件：{path}",
+        suggestions=["确认目录包含 boundary.geojson 或 manifest.layers[].path"],
+    )
+
+
+def _run_geoqc(
+    path: Path,
+    frame: gpd.GeoDataFrame,
+    profile: str | None,
+) -> tuple[
+    str,
+    list[QualityCheck],
+    list[QualityIssue],
+    float | None,
+    list[QualityCategoryScore],
+    str | None,
+] | None:
+    try:
+        import geoqc
+    except ImportError:
+        return None
+
+    try:
+        profile_arg, preset_arg = _profile_args(geoqc, profile)
+    except ValidationInputError:
+        raise
+    except Exception as exc:
+        raise ValidationInputError(
+            f"质量 profile 无法加载：{exc}",
+            suggestions=["传入 .json/.yaml profile 文件或内置 profile 名称"],
+        ) from exc
+    errors: list[str] = []
+    if path.is_file():
+        try:
+            result = geoqc.audit_dataset(
+                path,
+                profile=profile_arg,
+                preset=preset_arg,
+            )
+        except Exception as exc:
+            errors.append(f"audit_dataset: {exc}")
+        else:
+            return _map_geoqc(result, backend="geoqc", engine="file")
+    try:
+        result = geoqc.audit_geodataframe(
+            frame,
+            dataset_name=path.stem,
+            profile=profile_arg,
+            preset=preset_arg,
+        )
+    except Exception as exc:
+        errors.append(f"audit_geodataframe: {exc}")
+    else:
+        return _map_geoqc(
+            result,
+            backend="geoqc",
+            engine="memory",
+            fallback_reason=errors[0] if errors else None,
+        )
+
+    checks = _builtin_checks(frame)
+    checks.append(
+        QualityCheck(
+            check_id="geoqc.run",
+            category="backend",
+            status=CheckStatus.NOT_RUN,
+            message="GeoQC 执行失败，已回退内置检查：" + "；".join(errors),
+        )
+    )
+    return "builtin+fallback", checks, [], None, [], None
+
+
+def _profile_args(geoqc: Any, profile: str | None) -> tuple[Any, str | None]:
+    """解析 profile：文件走 load_quality_profile，内置名称映射到 preset 配置。
+
+    geoqc 0.2.0 的 audit_dataset 在 profile 非 None 时忽略 preset 参数，
+    因此这里直接构造带 preset 的 QualityProfile，避免预设被静默丢弃。
+    """
+    if profile is None:
+        return None, None
+    candidate = Path(profile).expanduser()
+    if candidate.is_file():
+        try:
+            return geoqc.load_quality_profile(candidate), None
+        except Exception as exc:
+            raise ValidationInputError(
+                f"质量 profile 无法加载：{candidate}：{exc}",
+                suggestions=["确认文件是有效的 GeoQC JSON/YAML profile"],
+            ) from exc
+    key = profile.strip().casefold()
+    preset = _PROFILE_PRESETS.get(key)
+    if preset is not None:
+        try:
+            return geoqc.QualityProfile(name=preset, preset=preset), None
+        except Exception as exc:
+            raise ValidationInputError(
+                f"无法构造内置 profile {profile!r}：{exc}",
+            ) from exc
+    raise ValidationInputError(
+        f"未知质量 profile {profile!r}",
+        suggestions=[
+            "内置名称：parcel、road-network、administrative-boundary、point-survey",
+            "或传入 .json/.yaml profile 文件路径",
+        ],
+    )
+
+
+def _map_geoqc(
+    result: Any,
+    *,
+    backend: str,
+    engine: str,
+    fallback_reason: str | None = None,
+) -> tuple[
+    str,
+    list[QualityCheck],
+    list[QualityIssue],
+    float | None,
+    list[QualityCategoryScore],
+    str | None,
+]:
+    raw_checks = list(getattr(result, "checks", ()) or ())
+    raw_issues = list(getattr(result, "issues", ()) or ())
+    issues = _map_issues(raw_issues)
+
+    checks: list[QualityCheck] = [
+        QualityCheck(
+            check_id="geoqc.engine",
+            category="backend",
+            status=CheckStatus.PASS,
+            message=f"GeoQC engine={engine}",
+            observed={"engine": engine, "backend": backend},
+        )
+    ]
+    for item in raw_checks:
         raw_status = getattr(item, "status", None)
-        status_value = str(getattr(raw_status, "value", raw_status))
-        status = _STATUS_MAP.get(status_value, CheckStatus.NOT_RUN)
-        counts = dict(getattr(item, "counts", {}) or {})
-        issues = tuple(getattr(item, "issues", ()) or ())
-        evidence_parts: list[str] = []
-        for issue in issues[:3]:
-            message = getattr(issue, "message", None) or str(issue)
-            evidence_parts.append(str(message)[:200])
+        status = _STATUS_MAP.get(_value(raw_status) or "", CheckStatus.NOT_RUN)
+        issues_in_check = list(getattr(item, "issues", ()) or ())
+        if status is CheckStatus.FAIL and issues_in_check:
+            severities = {
+                (_value(getattr(issue, "severity", None)) or "").casefold()
+                for issue in issues_in_check
+            }
+            if severities & _WARN_SEVERITIES and not severities & _FAIL_SEVERITIES:
+                status = CheckStatus.WARN
+        evidence_parts = [
+            str(getattr(issue, "message", issue))[:200]
+            for issue in issues_in_check[:3]
+        ]
         reason = getattr(item, "reason", None)
         if reason and not evidence_parts:
             evidence_parts.append(str(reason))
@@ -108,21 +297,205 @@ def _map_geoqc(result: Any) -> list[QualityCheck]:
                 check_id=str(getattr(item, "name", "geoqc.check")),
                 category="geoqc",
                 status=status,
-                message=reason or ("通过" if status is CheckStatus.PASS else "未通过"),
-                observed=counts,
+                message=str(reason or _status_message(status)),
+                observed=dict(getattr(item, "counts", {}) or {}),
                 evidence="; ".join(evidence_parts) or None,
             )
         )
-    if not checks:
+
+    existing_check_ids = {check.check_id for check in checks}
+    for issue_check in _checks_from_issues(issues):
+        if issue_check.check_id not in existing_check_ids:
+            checks.append(issue_check)
+
+    if not raw_checks:
         checks.append(
             QualityCheck(
                 check_id="geoqc.checks",
                 category="geoqc",
                 status=CheckStatus.NOT_RUN,
-                message="GeoQC 返回空检查集，不能据此判定通过",
+                message="GeoQC 未返回细分检查集，不能据此判定全部检查通过",
+            )
+        )
+    if fallback_reason is not None:
+        checks.append(
+            QualityCheck(
+                check_id="geoqc.file_engine",
+                category="backend",
+                status=CheckStatus.WARN,
+                message=(
+                    "文件级审计失败，已回退内存审计（可能只覆盖默认图层）："
+                    + fallback_reason
+                ),
+            )
+        )
+
+    overall_status = _STATUS_MAP.get(
+        _value(getattr(result, "status", None)) or "", CheckStatus.NOT_RUN
+    )
+    if overall_status is CheckStatus.FAIL and issues:
+        severities = {(issue.severity or "").casefold() for issue in issues}
+        if severities & _WARN_SEVERITIES and not severities & _FAIL_SEVERITIES:
+            overall_status = CheckStatus.WARN
+    checks.append(
+        QualityCheck(
+            check_id="geoqc.overall",
+            category="geoqc",
+            status=overall_status,
+            message=f"GeoQC 总体状态：{_value(getattr(result, 'status', None))}",
+            observed={
+                "quality_score": getattr(result, "quality_score", None),
+                "issue_count": len(issues),
+                "is_clean": getattr(result, "is_clean", None),
+            },
+        )
+    )
+
+    category_scores = [
+        QualityCategoryScore(
+            category=str(getattr(item, "category", "unknown")),
+            score=float(getattr(item, "score", 0.0)),
+            issue_count=int(getattr(item, "issue_count", 0)),
+        )
+        for item in getattr(result, "category_scores", ()) or ()
+    ]
+    schema_version = getattr(result, "schema_version", None)
+    quality_score = getattr(result, "quality_score", None)
+    return (
+        backend,
+        checks,
+        issues,
+        float(quality_score) if quality_score is not None else None,
+        category_scores,
+        str(schema_version) if schema_version is not None else None,
+    )
+
+
+def _map_issues(raw_issues: list[Any]) -> list[QualityIssue]:
+    issues: list[QualityIssue] = []
+    seen: set[tuple[str, str | None, int | None, str, int | None]] = set()
+    for item in raw_issues:
+        code = str(getattr(item, "code", "geoqc.issue"))
+        message = str(getattr(item, "message", item))
+        fingerprint = getattr(item, "fingerprint", None)
+        if callable(fingerprint):
+            fingerprint = fingerprint()
+        feature_index = getattr(item, "feature_index", None)
+        if feature_index is None:
+            indices = getattr(item, "feature_indices", ())
+            if indices:
+                feature_index = int(indices[0])
+        geometry_wkt = str(getattr(item, "geometry_wkt", "") or "")
+        related_index = getattr(item, "related_feature_index", None)
+        key = (
+            code,
+            str(fingerprint) if fingerprint is not None else None,
+            feature_index,
+            geometry_wkt,
+            int(related_index) if related_index is not None else None,
+        )
+        if key in seen:
+            continue
+        seen.add(key)
+        if fingerprint is None:
+            fingerprint = hashlib.sha256(
+                f"{code}:{message}:{feature_index}".encode()
+            ).hexdigest()[:24]
+        severity = _value(getattr(item, "severity", None))
+        repair_risk = _value(getattr(item, "repair_risk", None))
+        issues.append(
+            QualityIssue(
+                code=code,
+                message=message,
+                category=_value(getattr(item, "category", None)),
+                severity=severity,
+                fingerprint=str(fingerprint),
+                repair_risk=repair_risk,
+                recommendation=_value(getattr(item, "recommendation", None)),
+                feature_index=feature_index,
+            )
+        )
+    return issues
+
+
+def _checks_from_issues(issues: list[QualityIssue]) -> list[QualityCheck]:
+    groups: dict[str, list[QualityIssue]] = {}
+    for issue in issues:
+        groups.setdefault(issue.category or "geoqc", []).append(issue)
+    checks: list[QualityCheck] = []
+    for category, items in groups.items():
+        severities = {(item.severity or "").casefold() for item in items}
+        if severities & _FAIL_SEVERITIES:
+            status = CheckStatus.FAIL
+        elif severities & _WARN_SEVERITIES:
+            status = CheckStatus.WARN
+        else:
+            status = CheckStatus.PASS
+        checks.append(
+            QualityCheck(
+                check_id=f"geoqc.{category}",
+                category="geoqc",
+                status=status,
+                message=f"{category}: {len(items)} 条发现",
+                observed={"issue_count": len(items)},
+                evidence="; ".join(item.message[:200] for item in items[:3]),
             )
         )
     return checks
+
+
+def _status_message(status: CheckStatus) -> str:
+    return {
+        CheckStatus.PASS: "通过",
+        CheckStatus.WARN: "有警告",
+        CheckStatus.FAIL: "未通过",
+        CheckStatus.SKIPPED: "检查未配置或跳过",
+        CheckStatus.NOT_RUN: "检查未运行",
+    }[status]
+
+
+def _value(value: Any) -> str | None:
+    if value is None:
+        return None
+    raw = getattr(value, "value", value)
+    return str(raw)
+
+
+def _load_repairs(path: Path, data_path: Path) -> tuple[list[RepairRecord], list[str]]:
+    """只附加 manifest 明确声明属于该数据文件的修复记录。"""
+    directory = path if path.is_dir() else path.parent
+    manifest_path = directory / "manifest.json"
+    if not manifest_path.is_file():
+        return [], []
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        return [], [f"manifest.json 无法解析：{exc}"]
+    if not isinstance(manifest, dict):
+        return [], ["manifest.json 不是 JSON 对象"]
+    raw_layers = manifest.get("layers") or []
+    layer_paths = {
+        str(layer.get("path"))
+        for layer in raw_layers
+        if isinstance(layer, dict) and layer.get("path")
+    }
+    processing = manifest.get("processing")
+    geometry = processing.get("geometry") if isinstance(processing, dict) else None
+    raw_repairs = geometry.get("repairs") if isinstance(geometry, dict) else None
+    if not isinstance(raw_repairs, list) or not raw_repairs:
+        return [], []
+    if layer_paths and data_path.name not in layer_paths:
+        return [], [f"manifest 未声明 {data_path.name}，修复记录未附加"]
+    if not layer_paths:
+        return [], ["manifest 未声明图层，修复记录未附加"]
+    repairs: list[RepairRecord] = []
+    notes: list[str] = []
+    for index, item in enumerate(raw_repairs):
+        try:
+            repairs.append(RepairRecord.model_validate(item))
+        except Exception as exc:
+            notes.append(f"repairs[{index}] 无效：{str(exc)[:160]}")
+    return repairs, notes
 
 
 def _builtin_checks(frame: gpd.GeoDataFrame) -> list[QualityCheck]:

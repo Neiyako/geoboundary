@@ -1,0 +1,9 @@
+........................................................................ [ 71%]
+.............................                                            [100%]
+=============================== warnings summary ===============================
+tests/unit/test_quality_m3.py::test_multilayer_gpkg_fallback_is_flagged
+  /Users/apple/Desktop/untitled folder/.claude/worktrees/cranky-nash-5d1c91/.venv/lib/python3.13/site-packages/pyogrio/geopandas.py:382: UserWarning: More than one layer found in 'multi.gpkg': 'alpha' (default), 'beta'. Specify layer parameter to avoid this warning.
+    result = read_func(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+101 passed, 1 warning in 1.59s

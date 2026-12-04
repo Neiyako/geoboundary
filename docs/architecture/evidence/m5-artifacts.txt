@@ -1,0 +1,7 @@
+Building source distribution...
+Building wheel from source distribution...
+Successfully built dist/geoboundary-0.5.0.tar.gz
+Successfully built dist/geoboundary-0.5.0-py3-none-any.whl
+geoboundary-0.5.0-py3-none-any.whl: 115440 bytes, 35 members
+geoboundary-0.5.0.tar.gz: 235783 bytes, 113 members
+artifact check passed

@@ -36,6 +36,13 @@ def test_verdict_warnings():
     assert verdict is Verdict.PASSED_WITH_WARNINGS
 
 
+def test_verdict_not_run_outranks_warning():
+    verdict = derive_verdict([_check(CheckStatus.WARN), _check(CheckStatus.NOT_RUN)])
+    assert verdict is Verdict.INSUFFICIENT_EVIDENCE
+    verdict = derive_verdict([_check(CheckStatus.WARN), _check(CheckStatus.SKIPPED)])
+    assert verdict is Verdict.INSUFFICIENT_EVIDENCE
+
+
 def test_verdict_not_run_is_not_pass():
     verdict = derive_verdict([_check(CheckStatus.PASS), _check(CheckStatus.NOT_RUN)])
     assert verdict is Verdict.INSUFFICIENT_EVIDENCE

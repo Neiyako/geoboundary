@@ -1,0 +1,74 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+          enable-cache: true
+      - name: Sync offline test environment
+        run: uv sync --locked --dev --extra quality
+      - name: Lint
+        run: uv run ruff check .
+      - name: Type check
+        run: uv run mypy src
+      - name: Unit, contract and offline integration tests
+        run: uv run pytest -q -rs
+      - name: Schema consistency
+        run: uv run python scripts/check_schemas.py
+      - name: Skill references
+        run: uv run python scripts/check_skills.py
+      - name: Dependency license audit
+        run: uv run python scripts/license_audit.py
+      - name: Build wheel and sdist
+        run: uv build
+      - name: Verify artifacts exclude datasets and tests
+        run: |
+          uv run python - <<'PY'
+          import tarfile
+          import zipfile
+          from pathlib import Path
+
+          DATASET_SUFFIXES = (".geojson", ".gpkg", ".parquet")
+          dist = Path("dist")
+          artifacts = sorted([*dist.glob("*.whl"), *dist.glob("*.tar.gz")])
+          if not artifacts:
+              raise SystemExit("artifact check failed: dist/ has no wheel or sdist")
+
+          problems: list[str] = []
+          for artifact in artifacts:
+              if artifact.suffix == ".whl":
+                  with zipfile.ZipFile(artifact) as archive:
+                      members = archive.namelist()
+              else:
+                  with tarfile.open(artifact) as archive:
+                      members = archive.getnames()
+              print(f"{artifact.name}: {artifact.stat().st_size} bytes, {len(members)} members")
+              for member in members:
+                  normalized = member.removeprefix("./")
+                  name = Path(normalized).name
+                  if normalized.lower().endswith(DATASET_SUFFIXES):
+                      problems.append(f"{artifact.name}: dataset file {normalized}")
+                  if "tests" in Path(normalized).parts or name.startswith("test_") or name.endswith("_test.py"):
+                      problems.append(f"{artifact.name}: test file {normalized}")
+
+          if problems:
+              print("artifact check failed:")
+              for problem in problems:
+                  print(f"  - {problem}")
+              raise SystemExit(1)
+          print(f"artifact check passed ({len(artifacts)} archives)")
+          PY

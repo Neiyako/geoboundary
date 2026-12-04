@@ -1,0 +1,182 @@
+# 变更日志
+
+本文件记录 GeoBoundary 的重要变更，格式参考
+[Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循语义化版本。
+验收结论沿用 `docs/architecture/` 的定义：`NOT_RUN`、`CONDITIONAL_PASS` 不写成已完成。
+仓库当前没有带注释的 git tag；以下日期均取自 2026-12-04 的里程碑记录，未虚构更早日期。
+
+## [0.5.0] - 2026-12-04
+
+M5（生态与发布）：在不扩大核心的前提下提供人类与科研生态入口。
+
+### Added
+
+- 薄 Python SDK：围绕同一 core 暴露 `GeoBoundary`、`BoundaryDataset`、`Region`、
+  `QualityReport`、`DatasetManifest`；同步调用为主，必要时提供异步入口。
+- Typer CLI：`fetch / job / plan / validate / inspect / export / providers / sources / cache`
+  子命令，支持 `--json` 输出与可供自动化使用的退出码；后台作业用 `job --wait/--cancel` 查询或取消。
+- 科研可视化 handoff 示例：Cartopy `add_geometries`、GeoPandas `.plot()`、PyGMT 文件交接；
+  绘图库只作为示例依赖，不进入运行时依赖。
+- `scientific-export` Skill：科研交付与复现流程，要求同时保留 `manifest.json`、
+  `lockfile.json`、`*.license.json` 与质量证据，逐条披露跨源差异、缺失单元和 `not_run`。
+- 发布门禁：CI 在 lint、类型检查、测试、schema 一致性、Skill 引用检查与依赖许可审计之外，
+  新增构建产物检查，拒绝包含 `*.geojson` / `*.gpkg` / `*.parquet` 数据集或 `tests/` 的
+  wheel/sdist。
+- 发布元数据：`CHANGELOG.md`、`THIRD_PARTY_NOTICES.md`（第三方组件许可与项目自身许可状态）。
+
+### Changed
+
+- 发布打包策略：发行包只包含代码、schema、Skills 与文档，不包含运行时边界数据集或
+  `tests/`；数据在运行时获取，并在每个 dataset 中保留许可与 provenance。
+- 依赖许可审计保持直接依赖白名单模式；新增运行时或可选依赖必须同步更新
+  `scripts/license_audit.py` 与 `THIRD_PARTY_NOTICES.md`。
+
+### Notes
+
+- M5 的 SDK、CLI 与可视化示例都是同一 core 的薄封装；不新增自建 catalog、GIS 引擎、
+  绘图库或 Web 应用。
+- 真实数据下载仍不在默认 CI 路径中；live 测试保持单独的工作流。
+- M6 生产加固验收 **PASS**：真实网络 3 项 226.12s、1k/5k 单元基准、101 项
+  e2e/作业/安全回归、CLI/MCP 文档一致性 0 缺失，见
+  `docs/architecture/m6-verification.md`。
+- 打包问题已解决（2026-12-04）：hatchling 默认把 `tests/` 及其 fixture GeoJSON/ZIP 收入
+  sdist，新增的产物门禁因此失败；已在 `[tool.hatch.build.targets.sdist]` 中显式排除
+  `tests/` 与数据集文件，0.5.0 wheel/sdist 门禁通过（见 `m5-verification.md`）。
+
+## [0.4.0] - 2026-12-04
+
+M3（质量与可复现）与 M4（Agent 表面）。验收结论 **PASS**：真实 CGAZ 下载与真实跨源
+对比已在同日补做；wkls 实时几何获取仍为 `NOT_RUN`。
+
+### Added
+
+- GeoQC 全量适配：优先文件级 `geoqc.audit_dataset`，回退内存级 `audit_geodataframe`；
+  保留 `schema_version`、issue `fingerprint`、`severity`、`repair_risk`、`quality_score` 与
+  `category_scores`。GeoQC 未配置规则的 `skipped` 检查映射为 `insufficient_evidence`，
+  不折算为 `passed`。
+- 跨源逐单元对比：`iso+name` → 去重音/行政后缀的 `name` → 几何包含三种匹配；先重投影到
+  `EPSG:6933`，逐单元输出 IoU、对称差面积、Hausdorff 距离与质心距离，并标明左右来源。
+- 覆盖完整性：`missing / extra / geometry_mismatches`；只有 `expected_count` 时明确
+  “无法定位具体缺失单元”，数量一致也保持 `insufficient_evidence`。
+- Manifest + lockfile 与离线重放：固定 manifest 哈希、逐文件 sha256/size、来源
+  release/snapshot/URL、参数与工具版本；检测字节篡改、空白篡改、路径逃逸、空 lockfile、
+  伪造来源字段与不可读文件；缺 lockfile 时为 `insufficient_evidence`。
+- 几何修复记录：`processing.geometry.repairs` 保留原/修复后哈希、方法、面积差与几何类型
+  变化，并回读到质量报告。
+- 异步作业：SQLite WAL 作业库，状态 `queued / running / succeeded / failed / cancelled`，
+  线程池执行、进度上报、协作式取消与进程重启恢复；遗留 `running` 标记
+  `failed / interrupted`，不伪装成功。
+- MCP 作业工具：`get_job_status`、`cancel_job`；`fetch_boundary(background=true)` 与 CGAZ
+  恒走 job，返回 `job_id`，所有工具增加 `internal_error` 结构化兜底。
+- CGAZ 适配器：ADM0–ADM2 单文件异步获取与统一 GeoJSON 输出；复合许可不宣称单一许可，
+  权限标志为 `None`，导出默认阻断。
+- 安全 I/O：HTTPS 强制、流式大小上限、显式超时、429/5xx/超时有界重试；解压前校验全部
+  条目，拒绝绝对路径、盘符/UNC、`..`、重复、符号链接、加密、特殊文件、超限与异常压缩比，
+  失败回滚已写文件。
+- `docs/architecture/error-codes.md`：只把代码中真实存在的错误码标为已实现。
+- `scripts/check_skills.py`：从真实 MCP server 读取工具与参数 schema，校验
+  `skills/*/SKILL.md` 的引用，缺失项以 `file:line` 报错。
+- 新增 schema：`comparison_report`、`coverage_report`、`replay_report`、`dataset_lock`、
+  `quality_issue`、`repair_record`。
+
+### Changed
+
+- `validate_boundary` 新增 `reference_path`、`expected_units`、`expected_count`、`replay`、
+  `name_column`、`id_column`、`target_crs`、`min_iou` 可选参数；旧调用行为不变。
+- 同目录 lockfile 只在覆盖被验收文件时才自动重放，避免误用他人 lockfile。
+- 混合许可导出生成义务并集（attribution、share-alike、修改说明），不静默合并来源。
+
+### Notes
+
+- 自动化证据：`203 passed, 2 skipped`（跳过项为默认关闭的 live 测试），`ruff` 与 `mypy`
+  通过；`uv build --wheel` 产出 `geoboundary-0.4.0-py3-none-any.whl`（M3 验收记录为 77K）。
+- 未验证：wkls 实时 `by_id(...).geojson()`。真实 CGAZ ADM0 下载（27.43s）与 CGAZ ADM1
+  vs geoBoundaries SEN 的跨源对比（89.5s）已在 M3/M4 验收中执行，见
+  `docs/architecture/m3-verification.md`、`m4-verification.md`。
+- GeoQC 未配置 topology/attribute/spatial 规则时保持 `insufficient_evidence`，这是有意的
+  “不冒充通过”。
+
+## [0.3.0] - 2026-12-04
+
+M2（区域解析与处理）。验收结论 **CONDITIONAL_PASS**：wkls 实时几何获取为 `NOT_RUN`。
+
+### Added
+
+- wkls 区域解析：国家/地区/县/地方多候选返回 `ambiguous`，不静默选择；支持用候选
+  `path`（`wkls.by_id('<uuid>')`）继续获取几何；国家/地区代码使用精确匹配。
+- 自然区域注册表：8 个 plateau / mountain_range / desert / drainage_basin / sea 条目，
+  只返回策展定义、来源、版本与权威说明，不生成多边形或 bbox。
+- OSM 适配器（可选 extra `osm`）：只接受多边形并记录 `admin_level`，拒绝 Point/centroid；
+  同查询多候选且无 `osm_ref` 时返回 `ambiguous_region` 候选列表；兼容 osmnx MultiIndex。
+- 反经线处理：`antimeridian.fix_geojson` 拆分跨 180° 环，仅在无效时调用
+  `shapely.make_valid`；多部件不合并、空洞不填充，计数写入
+  `processing.geometry`（`GeometryProfile`）。
+- 新增 Skill：`boundary-quality`、`region-resolution`，并完善 `source-selection`。
+- 新增 schema：`natural_region_registry`、`geometry_profile` 等，共 14 个。
+
+### Changed
+
+- `resolve_region` 合并 pycountry、geoBoundaries、wkls、OSM 与自然区域；限定词只匹配
+  区域后缀，不把子串结果当作限定。
+- source registry 增加 wkls、OSM 与自然区域条目。
+
+### Notes
+
+- 自动化证据：`99 passed, 2 skipped`，`ruff` 与 `mypy` 通过；`uv build --wheel` 产出
+  `geoboundary-0.3.0-py3-none-any.whl`。
+- 未验证：wkls 实时 `by_id(...).geojson()` 超过 10 分钟无返回，offline fake 测试覆盖了
+  数据集、manifest 与许可路径。
+- 新增依赖元数据：`pycountry` LGPL-2.1-only、`antimeridian` Apache-2.0（运行时）；
+  `wkls` Apache-2.0（`overture` extra）、`osmnx` MIT（`osm` extra）。
+- 实时 OSM Overpass 窄查询成功；宽查询超时属于外部限制。
+
+## [0.2.0] - 2026-12-04
+
+M1（获取与许可）。
+
+### Added
+
+- dataset 级 source registry（`sources.json` + schema + `geoboundary://sources` 资源）。
+- Natural Earth v5.1.2 适配器：10m/50m/110m × ADM0/ADM1 固定 SHA-256，支持 `bbox` AOI
+  裁剪；ADM1 10m 覆盖 251 个国家和地区。
+- 许可账本与导出：逐条记录 `boundaryLicense / licenseSource / licenseDetail`；未知、`NA`
+  或非标准许可默认阻断，`confirm_unknown_license=true` 才放行并保留警告；混合许可生成
+  义务并集。
+- 导出 GeoPackage、GeoParquet 与 GeoJSON，写 `<output>.license.json` sidecar；导出前校验
+  manifest 与文件 SHA-256，篡改触发 `ChecksumError`。
+- `source-selection` Skill 与 live 两源验收测试。
+- 4 个 MCP 工具：`resolve_region`、`fetch_boundary`、`validate_boundary`、
+  `export_boundary`。
+
+### Changed
+
+- `fetch_boundary` 增加 `source` 参数，分发到 geoBoundaries 或 Natural Earth；`variant`
+  仅用于前者，`scale`/`bbox` 仅用于后者。
+
+### Fixed
+
+- 修正 pytest asyncio 配置与可选 GeoQC 的类型标注。
+
+### Notes
+
+- 自动化证据：`70 passed, 2 skipped`；`GEOBOUNDARY_LIVE=1` 真实两源获取与混合 GPKG
+  导出 `1 passed`；`uv build --wheel` 产出 `geoboundary-0.2.0-py3-none-any.whl`。
+- SEN ADM1 两源均为 14 要素；geoBoundaries CC BY 3.0 IGO，Natural Earth Public Domain。
+- QGIS 图形界面读取未执行（`NOT_RUN`），已用 GeoPandas/pyogrio 回读验证 CRS、图层与属性。
+
+## [0.1.0] - 2026-12-04
+
+M0（组合层地基）：用最小垂直切片证明“Skills + MCP 组合层”可行。
+
+### Added
+
+- ADR-001（composition-first scope）与 ADR-002（MCP 工具预算）。
+- Pydantic 结果契约：`BoundarySource`、`RegionCandidate`、`BoundaryRecord`、
+  `LicenseEvidence`、`FetchProvenance`、`QualityReport`、`DatasetManifest`。
+- geoBoundaries 适配器：catalog 缓存与过滤、逐条 metadata、`sha256` /
+  `X-Content-SHA256` 校验、逐条许可捕获、`feature_count` 与 `admUnitCount` 断言。
+- 3 个 MCP 工具：`resolve_region`、`fetch_boundary`、`validate_boundary`；大几何只返回
+  路径、要素数、bbox 与摘要。
+- `geoboundary-workflow` Skill（最小版）。
+- 离线 fixture：SEN ADM1（14 要素）、CHN ADM1（34）、FRA ADM2（96）与契约测试。
+- `scripts/generate_schemas.py` 与初始 JSON Schema。

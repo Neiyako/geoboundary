@@ -1,4 +1,4 @@
-"""MCP server：resolve_region、fetch_boundary、validate_boundary、export_boundary。"""
+"""MCP server：区域解析、边界获取（含异步 job）、质量验收与导出。"""
 
 from __future__ import annotations
 
@@ -9,13 +9,20 @@ from typing import Any
 from mcp.server.mcpserver import MCPServer
 
 from . import __version__
+from .assess import assess_dataset
 from .errors import GeoBoundaryError, ValidationInputError
 from .export import export_boundary as _export_boundary
+from .jobs import (
+    JobResult,
+    JobRunner,
+    JobStore,
+    default_jobs_path,
+)
 from .models import NaturalRegionRegistry, SourceRegistry
 from .natural_regions import load_natural_regions
-from .quality import validate_dataset
 from .registry import find_source, load_registry
 from .resolve import resolve_region as _resolve_region
+from .sources.cgaz import CgazSource, normalize_cgaz_adm
 from .sources.geoboundaries import (
     GeoBoundariesSource,
     normalize_adm,
@@ -25,6 +32,8 @@ from .sources.naturalearth import NaturalEarthSource
 from .sources.osm import OsmSource
 from .sources.wkls import WklsSource
 
+_CGAZ_GLOBAL_REFS = frozenset({"global", "all", "world", "*"})
+
 
 def build_server(
     *,
@@ -32,8 +41,12 @@ def build_server(
     naturalearth: NaturalEarthSource | None = None,
     wkls: WklsSource | None = None,
     osm: OsmSource | None = None,
+    cgaz: CgazSource | None = None,
     registry: SourceRegistry | None = None,
     natural_regions: NaturalRegionRegistry | None = None,
+    jobs: JobStore | None = None,
+    runner: JobRunner | None = None,
+    job_workers: int = 4,
 ) -> MCPServer:
     active_registry = registry or load_registry()
     active_natural_regions = natural_regions or load_natural_regions()
@@ -46,6 +59,28 @@ def build_server(
         adapters["wkls"] = wkls
     if osm is not None:
         adapters["osm"] = osm
+    if cgaz is not None:
+        adapters["cgaz"] = cgaz
+
+    job_state: dict[str, Any] = {
+        "store": runner.store if runner is not None else jobs,
+        "runner": runner,
+    }
+
+    def job_store() -> JobStore:
+        store = job_state.get("store")
+        if store is None:
+            store = JobStore(default_jobs_path())
+            store.recover_interrupted()
+            job_state["store"] = store
+        return store
+
+    def job_runner() -> JobRunner:
+        active = job_state.get("runner")
+        if active is None:
+            active = JobRunner(job_store(), max_workers=job_workers)
+            job_state["runner"] = active
+        return active
 
     def adapter_for(source_id: str) -> Any:
         source_id = _normalize_source_id(source_id)
@@ -58,6 +93,8 @@ def build_server(
                 adapters[source_id] = WklsSource()
             elif source_id == "osm":
                 adapters[source_id] = OsmSource()
+            elif source_id == "cgaz":
+                adapters[source_id] = CgazSource()
             else:
                 raise ValidationInputError(
                     f"未知数据源 {source_id!r}",
@@ -68,12 +105,125 @@ def build_server(
                 )
         return adapters[source_id]
 
+    def fetch_parameters(
+        region_ref: str,
+        level: str,
+        variant: str,
+        source: str,
+        scale: str,
+        bbox: list[float] | None,
+        output_dir: str | None,
+        osm_ref: str | None,
+        admin_level: str | None,
+    ) -> dict[str, Any]:
+        source_id = _normalize_source_id(source)
+        entry = find_source(active_registry, source_id)
+        if entry is None:
+            raise ValidationInputError(
+                f"未知数据源 {source!r}",
+                suggestions=[
+                    "可选：" + ", ".join(item.id for item in active_registry.sources)
+                ],
+            )
+        if entry.status != "active":
+            raise ValidationInputError(
+                f"数据源 {source_id!r} 当前状态为 {entry.status!r}，不可用于获取",
+            )
+        parameters: dict[str, Any] = {
+            "source_id": source_id,
+            "region_ref": region_ref,
+            "level": level,
+            "variant": variant,
+            "scale": scale,
+            "bbox": bbox,
+            "output_dir": output_dir,
+            "osm_ref": osm_ref,
+            "admin_level": admin_level,
+        }
+        if source_id == "cgaz":
+            if region_ref.strip().lower() not in _CGAZ_GLOBAL_REFS:
+                raise ValidationInputError(
+                    "CGAZ 是全球复合数据，不能按国家/地区裁剪",
+                    suggestions=[
+                        "region_ref 使用 global，用 level=ADM0/ADM1/ADM2 选择层级",
+                        "需要单个国家时改用 source='geoboundaries'",
+                    ],
+                )
+            if bbox is not None:
+                raise ValidationInputError(
+                    "CGAZ 不支持 bbox 裁剪；请改用 source='naturalearth'",
+                )
+            parameters["adm"] = normalize_cgaz_adm(level)
+        elif source_id == "naturalearth":
+            if variant != "simplified":
+                raise ValidationInputError(
+                    "Natural Earth 不使用 variant；请改用 scale=10m/50m/110m",
+                )
+        elif source_id == "geoboundaries" and bbox is not None:
+            raise ValidationInputError(
+                "geoBoundaries 不支持 bbox 裁剪；请改用 source='naturalearth'",
+            )
+        return parameters
+
+    def run_fetch(
+        parameters: dict[str, Any],
+        progress: Any = None,
+        is_cancelled: Any = None,
+    ) -> dict[str, Any]:
+        source_id = str(parameters["source_id"])
+        adapter = adapter_for(source_id)
+        destination = (
+            Path(str(parameters["output_dir"])).expanduser()
+            if parameters.get("output_dir")
+            else None
+        )
+        if source_id == "cgaz":
+            result = adapter.fetch(
+                str(parameters["adm"]),
+                output_dir=destination,
+                progress=progress,
+                is_cancelled=is_cancelled,
+            )
+        elif source_id == "wkls":
+            result = adapter.fetch(
+                str(parameters["region_ref"]),
+                output_dir=destination,
+            )
+        elif source_id == "osm":
+            result = adapter.fetch(
+                str(parameters["region_ref"]),
+                osm_ref=parameters.get("osm_ref"),
+                admin_level=parameters.get("admin_level"),
+                output_dir=destination,
+            )
+        else:
+            iso3, adm = _parse_region_ref(
+                str(parameters["region_ref"]), str(parameters["level"])
+            )
+            if source_id == "naturalearth":
+                result = adapter.fetch(
+                    iso3,
+                    adm,
+                    scale=str(parameters.get("scale") or "10m"),
+                    bbox=parameters.get("bbox"),
+                    output_dir=destination,
+                )
+            else:
+                result = adapter.fetch(
+                    iso3,
+                    adm,
+                    variant=str(parameters.get("variant") or "simplified"),
+                    output_dir=destination,
+                )
+        return result.model_dump(mode="json")
+
     server = MCPServer(
         name="geoboundary",
         version=__version__,
         instructions=(
             "边界数据组合层。先 resolve_region 确认区域（歧义时让用户选择），"
-            "再 fetch_boundary 选择来源获取，用 validate_boundary 验收，"
+            "再 fetch_boundary 选择来源获取；CGAZ 或 background=true 会返回 job_id，"
+            "用 get_job_status 轮询、cancel_job 取消。随后用 validate_boundary 验收，"
             "最后 export_boundary 导出。自然区域只返回策展定义，不生成多边形；"
             "许可未知或 not_run 不得视为允许/通过。"
         ),
@@ -110,6 +260,8 @@ def build_server(
             )
         except GeoBoundaryError as exc:
             return _error_payload(exc)
+        except Exception as exc:
+            return _internal_error_payload(exc)
         if catalog_warning:
             result = result.model_copy(
                 update={"warnings": [catalog_warning, *result.warnings]}
@@ -127,78 +279,100 @@ def build_server(
         output_dir: str | None = None,
         osm_ref: str | None = None,
         admin_level: str | None = None,
+        background: bool = False,
     ) -> dict[str, Any]:
-        """按来源获取边界；wkls/osm 使用 resolve_region 返回的 id/path。"""
+        """按来源获取边界；CGAZ 或 background=true 时返回 job_id，用 get_job_status 轮询。"""
         try:
-            source_id = _normalize_source_id(source)
-            entry = find_source(active_registry, source_id)
-            if entry is None:
-                raise ValidationInputError(
-                    f"未知数据源 {source!r}",
-                    suggestions=[
-                        "可选："
-                        + ", ".join(item.id for item in active_registry.sources)
-                    ],
-                )
-            if entry.status != "active":
-                raise ValidationInputError(
-                    f"数据源 {source_id!r} 当前状态为 {entry.status!r}，不可用于获取",
-                )
-            adapter = adapter_for(source_id)
-            destination = (
-                Path(output_dir).expanduser() if output_dir else None
+            parameters = fetch_parameters(
+                region_ref,
+                level,
+                variant,
+                source,
+                scale,
+                bbox,
+                output_dir,
+                osm_ref,
+                admin_level,
             )
-            if source_id == "wkls":
-                result = adapter.fetch(
-                    region_ref,
-                    output_dir=destination,
-                )
-            elif source_id == "osm":
-                result = adapter.fetch(
-                    region_ref,
-                    osm_ref=osm_ref,
-                    admin_level=admin_level,
-                    output_dir=destination,
-                )
-            else:
-                iso3, adm = _parse_region_ref(region_ref, level)
-                if source_id == "naturalearth":
-                    if variant != "simplified":
-                        raise ValidationInputError(
-                            "Natural Earth 不使用 variant；请改用 scale=10m/50m/110m",
-                        )
-                    result = adapter.fetch(
-                        iso3,
-                        adm,
-                        scale=scale,
-                        bbox=bbox,
-                        output_dir=destination,
-                    )
-                else:
-                    if bbox is not None:
-                        raise ValidationInputError(
-                            "geoBoundaries 不支持 bbox 裁剪；请改用 source='naturalearth'",
-                        )
-                    result = adapter.fetch(
-                        iso3,
-                        adm,
-                        variant=variant,
-                        output_dir=destination,
-                    )
+            use_job = background or parameters["source_id"] == "cgaz"
+            if use_job:
+                record = job_runner().submit(run_fetch, parameters)
+                return {
+                    "status": "accepted",
+                    "job_id": record.job_id,
+                    "poll_with": "get_job_status",
+                    "message": (
+                        "获取已提交为后台作业；用 get_job_status(job_id) 查询进度与结果，"
+                        "取消用 cancel_job(job_id)"
+                    ),
+                }
+            result = run_fetch(parameters)
         except GeoBoundaryError as exc:
             return _error_payload(exc)
-        return {"status": "ok", **result.model_dump(mode="json")}
+        except Exception as exc:  # 未映射异常也必须返回结构化错误
+            return _internal_error_payload(exc)
+        return {"status": "ok", **result}
+
+    @server.tool()
+    def get_job_status(job_id: str) -> dict[str, Any]:
+        """查询后台获取作业的状态、进度、结果或结构化错误。"""
+        try:
+            record = job_store().get(job_id)
+        except GeoBoundaryError as exc:
+            return _error_payload(exc)
+        except Exception as exc:
+            return _internal_error_payload(exc)
+        job = JobResult.from_record(record)
+        return {"status": "ok", "job": job.model_dump(mode="json")}
+
+    @server.tool()
+    def cancel_job(job_id: str) -> dict[str, Any]:
+        """请求取消后台作业；已结束的作业保持终态，不会被降级。"""
+        try:
+            active = job_state.get("runner")
+            record = (
+                active.cancel(job_id)
+                if active is not None
+                else job_store().cancel(job_id)
+            )
+        except GeoBoundaryError as exc:
+            return _error_payload(exc)
+        except Exception as exc:
+            return _internal_error_payload(exc)
+        job = JobResult.from_record(record)
+        return {"status": "ok", "job": job.model_dump(mode="json")}
 
     @server.tool()
     def validate_boundary(
         dataset_path: str,
         profile: str | None = None,
+        reference_path: str | None = None,
+        expected_units: list[str] | None = None,
+        expected_count: int | None = None,
+        replay: bool | None = None,
+        name_column: str | None = None,
+        id_column: str | None = None,
+        target_crs: str = "EPSG:6933",
+        min_iou: float = 0.9,
     ) -> dict[str, Any]:
-        """读取本地边界文件并输出质量报告；FAIL 与 not_run 都带证据。"""
+        """质量报告；可选覆盖完整性、跨源逐单元对比与离线重放。"""
         try:
-            report = validate_dataset(dataset_path, profile=profile)
+            report = assess_dataset(
+                dataset_path,
+                profile=profile,
+                reference_path=reference_path,
+                expected_units=expected_units,
+                expected_count=expected_count,
+                replay=replay,
+                name_column=name_column,
+                id_column=id_column,
+                target_crs=target_crs,
+                min_iou=min_iou,
+            )
         except GeoBoundaryError as exc:
             return _error_payload(exc)
+        except Exception as exc:
+            return _internal_error_payload(exc)
         return {"status": "ok", "report": report.model_dump(mode="json")}
 
     @server.tool()
@@ -228,6 +402,8 @@ def build_server(
             )
         except GeoBoundaryError as exc:
             return _error_payload(exc)
+        except Exception as exc:
+            return _internal_error_payload(exc)
         return {"status": "ok", **result.model_dump(mode="json")}
 
     @server.resource(
@@ -237,7 +413,7 @@ def build_server(
         mime_type="application/json",
     )
     def boundary_sources() -> str:
-        """返回数据集级 source registry（geoBoundaries / Natural Earth / wkls / OSM）。"""
+        """返回数据集级 source registry（geoBoundaries / Natural Earth / wkls / OSM / CGAZ）。"""
         return json.dumps(
             active_registry.model_dump(mode="json"),
             ensure_ascii=False,
@@ -283,6 +459,21 @@ def _parse_region_ref(region_ref: str, level: str) -> tuple[str, str]:
 
 def _error_payload(exc: GeoBoundaryError) -> dict[str, Any]:
     return {"status": "error", "error": exc.to_dict()}
+
+
+def _internal_error_payload(exc: Exception) -> dict[str, Any]:
+    return {
+        "status": "error",
+        "error": {
+            "code": "internal_error",
+            "message": f"{type(exc).__name__}: {exc}",
+            "recoverable": False,
+            "suggestions": [
+                "这是未映射的内部错误，不代表数据或质量结论；不要据此继续推断",
+                "记录输入与错误信息后重试或报告问题",
+            ],
+        },
+    }
 
 
 def main() -> None:

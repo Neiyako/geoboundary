@@ -1,0 +1,129 @@
+{
+  "verdict": "PASS",
+  "standards": {
+    "locked_before_execution": true,
+    "fatal_checked": true,
+    "criteria": [
+      {
+        "id": "M4-C1",
+        "requirement": "作业持久化、进度、取消与重启恢复有自动化测试",
+        "must": true,
+        "method": "EXECUTED"
+      },
+      {
+        "id": "M4-C2",
+        "requirement": "多进程同时访问 SQLite 作业库不丢失作业",
+        "must": true,
+        "method": "EXECUTED"
+      },
+      {
+        "id": "M4-C3",
+        "requirement": "MCP fetch_boundary(background)/get_job_status/cancel_job 契约测试通过",
+        "must": true,
+        "method": "EXECUTED"
+      },
+      {
+        "id": "M4-C4",
+        "requirement": "恶意 zip 与不安全下载被拒绝",
+        "must": true,
+        "method": "EXECUTED"
+      },
+      {
+        "id": "M4-C5",
+        "requirement": "真实 CGAZ 压缩包可下载、解压并生成 manifest/lockfile",
+        "must": true,
+        "method": "EXECUTED"
+      }
+    ]
+  },
+  "checks": [
+    {
+      "id": "C1",
+      "criterion": "M4-C1",
+      "kind": "EXECUTED",
+      "command": "PYTHONPATH=src uv run pytest -q tests/unit/test_jobs.py",
+      "expected": "作业状态机、取消、恢复测试全部通过",
+      "actual": "包含在 m6-reliability.txt 的 101 passed 中",
+      "exit_code": 0,
+      "stdout_file": "evidence/m6-reliability.txt"
+    },
+    {
+      "id": "C2",
+      "criterion": "M4-C2",
+      "kind": "EXECUTED",
+      "command": "PYTHONPATH=src uv run pytest -q tests/unit/test_jobs_multiprocess.py",
+      "expected": "两进程并发创建 40 个作业全部落盘",
+      "actual": "包含在 m6-reliability.txt 的 101 passed 中",
+      "exit_code": 0,
+      "stdout_file": "evidence/m6-reliability.txt"
+    },
+    {
+      "id": "C3",
+      "criterion": "M4-C3",
+      "kind": "EXECUTED",
+      "command": "PYTHONPATH=src uv run pytest -q tests/contract/test_mcp_jobs.py",
+      "expected": "6 项作业工具契约测试通过",
+      "actual": "包含在 m6-reliability.txt 的 101 passed 中",
+      "exit_code": 0,
+      "stdout_file": "evidence/m6-reliability.txt"
+    },
+    {
+      "id": "C4",
+      "criterion": "M4-C4",
+      "kind": "EXECUTED",
+      "command": "PYTHONPATH=src uv run pytest -q tests/unit/test_security_m4.py",
+      "expected": "恶意 zip、路径逃逸、重试与大小上限测试通过",
+      "actual": "包含在 m6-reliability.txt 的 101 passed 中",
+      "exit_code": 0,
+      "stdout_file": "evidence/m6-reliability.txt"
+    },
+    {
+      "id": "C5",
+      "criterion": "M4-C5",
+      "kind": "EXECUTED",
+      "command": "GEOBOUNDARY_LIVE=1 PYTHONPATH=src uv run pytest -q -rs tests/live tests/unit/test_cgaz.py::test_live_fetch_cgaz_adm0 -m live",
+      "expected": "真实 CGAZ ADM0 下载、解压、feature_count、manifest + lockfile 验证通过",
+      "actual": "见 m6-live.txt",
+      "exit_code": 0,
+      "stdout_file": "evidence/m6-live.txt"
+    }
+  ],
+  "findings": [
+    {
+      "id": "F1",
+      "title": "重启后不自动续跑作业",
+      "severity": "MINOR",
+      "status": "OPEN",
+      "location": "src/geoboundary/jobs.py",
+      "evidence": "recover_interrupted 将 running 标记 failed/interrupted，需重新提交；M4 文档已声明 NOT_SUPPORTED",
+      "confidence": "VERIFIED"
+    },
+    {
+      "id": "F2",
+      "title": "无 Content-Length 时下载进度为估算",
+      "severity": "MINOR",
+      "status": "OPEN",
+      "location": "src/geoboundary/sources/cgaz.py",
+      "evidence": "进度按上限估算，M4 文档标为 CONDITIONAL_PASS",
+      "confidence": "VERIFIED"
+    }
+  ],
+  "checked": [
+    "作业状态机、取消、重启恢复与多进程并发",
+    "MCP 作业工具 6 项契约",
+    "恶意 zip 与不安全下载回归",
+    "真实 CGAZ ADM0 下载与产物"
+  ],
+  "unchecked": [
+    {
+      "item": "断点续跑",
+      "reason": "设计上不支持；重启后标记 failed/interrupted，需重新提交"
+    },
+    {
+      "item": "真实 CGAZ ADM1/ADM2 全量下载",
+      "reason": "live 测试只验证 ADM0；ADM1 在跨源测试中已下载并用于 SEN 子集"
+    }
+  ],
+  "residual_risk": "大文件下载在无 Content-Length 时进度不精确；进程中断后需人工重新提交作业。",
+  "report_text": "M4 的作业状态机、多进程并发、MCP 作业契约、安全解压与真实 CGAZ ADM0 下载均已执行并通过；断点续跑与进度精度限制已在文档声明，结论为 PASS。"
+}

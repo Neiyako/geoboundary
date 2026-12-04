@@ -148,16 +148,103 @@ async def test_export_boundary_contract(server, tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_sources_resource(server):
+async def test_validate_boundary_with_reference_contract(server):
+    async with Client(server) as client:
+        fetched = await client.call_tool(
+            "fetch_boundary", {"region_ref": "SEN:ADM1", "variant": "simplified"}
+        )
+        dataset_path = json.loads(fetched.content[0].text)["dataset_path"]
+        result = await client.call_tool(
+            "validate_boundary",
+            {"dataset_path": dataset_path, "reference_path": dataset_path},
+        )
+    payload = json.loads(result.content[0].text)
+    assert payload["status"] == "ok"
+    report = payload["report"]
+    assert report["coverage"]["missing"] == []
+    assert report["coverage"]["extra"] == []
+    assert report["coverage"]["matched_count"] == 14
+    assert report["comparison"]["matched_count"] == 14
+    assert report["comparison"]["geometry_mismatch_count"] == 0
+    check_ids = {item["check_id"] for item in report["checks"]}
+    assert {"coverage.missing", "coverage.extra", "comparison.units"} <= check_ids
+    assert "replay.overall" in check_ids
+
+
+@pytest.mark.asyncio
+async def test_validate_boundary_expected_count_contract(server, fixtures_root):
+    async with Client(server) as client:
+        result = await client.call_tool(
+            "validate_boundary",
+            {
+                "dataset_path": str(fixtures_root / "SEN_ADM1" / "boundary.geojson"),
+                "expected_count": 13,
+            },
+        )
+    payload = json.loads(result.content[0].text)
+    assert payload["status"] == "ok"
+    report = payload["report"]
+    assert report["verdict"] == "failed"
+    assert report["coverage"]["expected_source"] == "count"
+    assert report["coverage"]["actual_count"] == 14
+    count_check = next(
+        item for item in report["checks"] if item["check_id"] == "coverage.count"
+    )
+    assert count_check["status"] == "fail"
+    identity = next(
+        item for item in report["checks"] if item["check_id"] == "coverage.identity"
+    )
+    assert identity["status"] == "not_run"
+
+
+@pytest.mark.asyncio
+async def test_validate_boundary_rejects_ambiguous_expected_contract(
+    server, fixtures_root
+):
+    async with Client(server) as client:
+        result = await client.call_tool(
+            "validate_boundary",
+            {
+                "dataset_path": str(fixtures_root / "SEN_ADM1" / "boundary.geojson"),
+                "reference_path": str(fixtures_root / "SEN_ADM1" / "boundary.geojson"),
+                "expected_count": 14,
+            },
+        )
+    payload = json.loads(result.content[0].text)
+    assert payload["status"] == "error"
+    assert payload["error"]["code"] == "expected_ambiguous"
+
+
+@pytest.mark.asyncio
+async def test_validate_boundary_replay_without_lockfile_contract(
+    server, fixtures_root
+):
+    async with Client(server) as client:
+        result = await client.call_tool(
+            "validate_boundary",
+            {
+                "dataset_path": str(fixtures_root / "SEN_ADM1" / "boundary.geojson"),
+                "replay": True,
+            },
+        )
+    payload = json.loads(result.content[0].text)
+    assert payload["status"] == "ok"
+    replay = payload["report"]["replay"]
+    assert replay["status"] == "insufficient_evidence"
+    assert any(
+        item["check_id"] == "lockfile.present" and item["status"] == "not_run"
+        for item in replay["checks"]
+    )
     async with Client(server) as client:
         result = await client.read_resource("geoboundary://sources")
     payload = json.loads(result.contents[0].text)
     ids = [item["id"] for item in payload["sources"]]
-    assert ids == ["geoboundaries", "naturalearth", "wkls", "osm"]
+    assert ids == ["geoboundaries", "naturalearth", "wkls", "osm", "cgaz"]
     assert payload["sources"][1]["license"] == "Public Domain"
     assert payload["sources"][1]["status"] == "active"
     assert payload["sources"][2]["status"] == "active"
     assert payload["sources"][3]["status"] == "active"
+    assert payload["sources"][4]["status"] == "active"
 
 
 @pytest.mark.asyncio

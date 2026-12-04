@@ -60,6 +60,21 @@
       "freshness": "live OSM（每次查询当前数据）",
       "status": "active",
       "notes": "需安装 optional extra `osm`；只返回多边形，拒绝 centroid；admin_level 必须可追溯。"
+    },
+    {
+      "id": "cgaz",
+      "name": "geoBoundaries CGAZ composite",
+      "provider": "William & Mary geoLab",
+      "coverage": "全球复合行政边界 ADM0–ADM2；单文件 100–550MB",
+      "levels": ["ADM0", "ADM1", "ADM2"],
+      "variants": ["zip"],
+      "endpoint": "https://github.com/wmgeolab/geoBoundaries/raw/main/releaseData/CGAZ/",
+      "license": "复合数据：无 per-composite metadata；义务为各组成记录许可的并集，不能宣称单一许可",
+      "attribution": "geoBoundaries CGAZ (https://www.geoboundaries.org/); component records retain their own licenses",
+      "authority": "复合汇编；逐条来源与许可需回溯到组成记录",
+      "freshness": "main 分支（未固定 release）；下载哈希写入 lockfile",
+      "status": "active",
+      "notes": "大文件必须异步 job；许可未知，export_boundary 默认阻断，需人工复核组成记录许可。"
     }
   ]
 }

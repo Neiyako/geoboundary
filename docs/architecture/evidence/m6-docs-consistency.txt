@@ -1,0 +1,5 @@
+CLI commands: cache, export, fetch, inspect, job, plan, providers, sources, validate
+CLI commands missing from docs/cli.md: none
+MCP tools: resolve_region, fetch_boundary, get_job_status, cancel_job, validate_boundary, export_boundary
+MCP tools missing from docs/mcp.md: none
+Broken relative links: none

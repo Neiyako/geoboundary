@@ -13,6 +13,7 @@ from pathlib import Path
 
 import geopandas as gpd
 import pandas as pd
+from pyproj import CRS
 
 from . import __version__
 from .errors import ChecksumError, ExportError, ValidationInputError
@@ -355,6 +356,12 @@ def _verify_output(
                     f"期望 {len(frame)} 个",
                     code="verification_failed",
                 )
+            if not _same_crs(written.crs, frame.crs):
+                raise ExportError(
+                    f"回读校验失败：图层 {name} 的 CRS 为 {written.crs}，"
+                    f"期望 {frame.crs}",
+                    code="verification_failed",
+                )
             layers.append(
                 ExportLayer(
                     name=name,
@@ -373,6 +380,12 @@ def _verify_output(
             f"回读校验失败：写出 {len(written)} 个要素，期望 {expected} 个",
             code="verification_failed",
         )
+    expected_crs = prepared[0].crs if prepared else None
+    if not _same_crs(written.crs, expected_crs):
+        raise ExportError(
+            f"回读校验失败：输出 CRS 为 {written.crs}，期望 {expected_crs}",
+            code="verification_failed",
+        )
     return (
         [
             ExportLayer(
@@ -386,6 +399,15 @@ def _verify_output(
         ],
         len(written),
     )
+
+
+def _same_crs(left: object, right: object) -> bool:
+    if left is None or right is None:
+        return left is None and right is None
+    try:
+        return CRS.from_user_input(left).equals(CRS.from_user_input(right))
+    except Exception:
+        return str(left) == str(right)
 
 
 def _sha256_file(path: Path) -> str:

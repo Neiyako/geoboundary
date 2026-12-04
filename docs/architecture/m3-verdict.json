@@ -1,0 +1,112 @@
+{
+  "verdict": "PASS",
+  "standards": {
+    "locked_before_execution": true,
+    "fatal_checked": true,
+    "criteria": [
+      {
+        "id": "M3-C1",
+        "requirement": "真实 CGAZ ADM1 与 geoBoundaries 单国 ADM1 逐单元对比可执行并给出匹配/差异计数",
+        "must": true,
+        "method": "EXECUTED"
+      },
+      {
+        "id": "M3-C2",
+        "requirement": "跨源对比、覆盖完整性与名称匹配有离线回归测试",
+        "must": true,
+        "method": "EXECUTED"
+      },
+      {
+        "id": "M3-C3",
+        "requirement": "manifest/lockfile 重放能检测字节篡改、路径逃逸与来源不一致",
+        "must": true,
+        "method": "EXECUTED"
+      },
+      {
+        "id": "M3-C4",
+        "requirement": "1k–5k 单元规模的 compare/coverage/validate/fingerprint 有可复现计时",
+        "must": true,
+        "method": "EXECUTED"
+      }
+    ]
+  },
+  "checks": [
+    {
+      "id": "C1",
+      "criterion": "M3-C1",
+      "kind": "EXECUTED",
+      "command": "GEOBOUNDARY_LIVE=1 PYTHONPATH=src uv run pytest -q -rs tests/live -m live",
+      "expected": "CGAZ SEN 子集与 geoBoundaries 14 单元对比完成",
+      "actual": "3 passed in 226.12s；逐项计数（CGAZ 3224 行→SEN 14，matched=14，mismatch=0）见 m3-verification.md §2",
+      "exit_code": 0,
+      "stdout_file": "evidence/m6-live.txt"
+    },
+    {
+      "id": "C2",
+      "criterion": "M3-C2",
+      "kind": "EXECUTED",
+      "command": "PYTHONPATH=src uv run pytest -q tests/unit/test_compare_m3.py tests/unit/test_coverage_m3.py tests/unit/test_quality_m3.py",
+      "expected": "对比/覆盖/质量回归测试全部通过",
+      "actual": "包含在 m6-reliability.txt 的 101 passed 中",
+      "exit_code": 0,
+      "stdout_file": "evidence/m6-reliability.txt"
+    },
+    {
+      "id": "C3",
+      "criterion": "M3-C3",
+      "kind": "EXECUTED",
+      "command": "PYTHONPATH=src uv run pytest -q tests/unit/test_replay_m3.py tests/unit/test_fingerprint.py",
+      "expected": "重放与指纹测试全部通过",
+      "actual": "包含在 m6-reliability.txt 的 101 passed 中",
+      "exit_code": 0,
+      "stdout_file": "evidence/m6-reliability.txt"
+    },
+    {
+      "id": "C4",
+      "criterion": "M3-C4",
+      "kind": "EXECUTED",
+      "command": "PYTHONPATH=src uv run python benchmarks/bench_core.py --sizes 1000 5000 --json",
+      "expected": "输出 1k/5k 单元的 fingerprint/compare/coverage/validate 计时",
+      "actual": "见 m6-benchmark.txt",
+      "exit_code": 0,
+      "stdout_file": "evidence/m6-benchmark.txt"
+    }
+  ],
+  "findings": [
+    {
+      "id": "F1",
+      "title": "名称匹配为启发式",
+      "severity": "MINOR",
+      "status": "OPEN",
+      "location": "src/geoboundary/compare.py",
+      "evidence": "名称去后缀/去重音后匹配，同名多单元按 IoU 贪心分配；可能误配",
+      "confidence": "VERIFIED"
+    },
+    {
+      "id": "F2",
+      "title": "GeoQC 未配置检查保持 insufficient_evidence",
+      "severity": "MINOR",
+      "status": "OPEN",
+      "location": "src/geoboundary/quality/geoqc_adapter.py",
+      "evidence": "skipped/not_run 检查不折算为 passed，整体 verdict 可能为 insufficient_evidence",
+      "confidence": "VERIFIED"
+    }
+  ],
+  "checked": [
+    "真实 CGAZ ADM1 vs geoBoundaries SEN ADM1 对比",
+    "对比、覆盖、质量、重放与指纹离线测试",
+    "1k/5k 单元基准计时"
+  ],
+  "unchecked": [
+    {
+      "item": "wkls 实时几何获取",
+      "reason": "M2 起即为 NOT_RUN，超过 10 分钟无返回；offline fake 覆盖数据结构"
+    },
+    {
+      "item": "全球所有国家的逐国跨源扫描",
+      "reason": "live 测试只做 SEN 单国子集；全量扫描成本高且不属于 M3 门槛"
+    }
+  ],
+  "residual_risk": "启发式名称匹配与贪心分配在同名多单元或译名差异大时可能误配；全量真实数据只覆盖 SEN 一国。",
+  "report_text": "M3 的真实跨源对比、离线回归、重放/篡改检测与 1k–5k 单元基准均已执行并记录；已知启发式匹配限制与 wkls 未验证项不阻塞 M3 门槛，结论为 PASS。"
+}

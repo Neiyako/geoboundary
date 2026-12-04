@@ -10,22 +10,26 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import warnings
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from typing import Any
 
 import antimeridian
-from shapely import make_valid
+from pyproj import Geod
+from shapely import make_valid, to_wkb
 from shapely.geometry import GeometryCollection, MultiPolygon, Polygon, mapping, shape
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
-from .models import GeometryProfile
+from .models import GeometryProfile, RepairRecord
 
 STRATEGY = (
     "antimeridian.fix_geojson（拆分跨 180° 环） + shapely.make_valid（仅在无效时）; "
     "保留多部件与内环（空洞），不合并、不填充"
 )
+MAX_REPAIR_RECORDS = 100
+_GEOD = Geod(ellps="WGS84")
 
 
 @dataclass
@@ -39,6 +43,8 @@ class _Counters:
     empty_after: int = 0
     antimeridian_fixed: int = 0
     make_valid_applied: int = 0
+    repair_count: int = 0
+    repairs: list[RepairRecord] = field(default_factory=list)
 
 
 def normalize_feature_collection(
@@ -82,21 +88,29 @@ def normalize_feature_collection(
         if not original.is_valid:
             profile.invalid_before += 1
 
+        methods: list[str] = []
         crossed = _crosses_antimeridian(original)
         repaired = _fix_antimeridian(geometry_json, profile, notes, index, crossed)
+        if crossed and repaired != geometry_json:
+            methods.append("antimeridian.fix_geojson")
         geometry = shape(repaired)
         if not geometry.is_valid:
             geometry = _polygonal_only(make_valid(geometry))
             profile.make_valid_applied += 1
+            methods.append("shapely.make_valid")
             notes.append(f"feature[{index}] 几何无效，已调用 make_valid")
         if not geometry.is_valid:
             profile.invalid_after += 1
             notes.append(f"feature[{index}] make_valid 后仍然无效；保留原样")
             geometry = original
+            methods = []
         if geometry.is_empty:
             profile.empty_after += 1
             notes.append(f"feature[{index}] 修复后为空，已保留原几何")
             geometry = original
+            methods = []
+
+        _record_repair(profile, notes, index, original, geometry, methods)
 
         profile.parts += _part_count(geometry)
         profile.holes += _hole_count(geometry)
@@ -122,6 +136,69 @@ def normalize_geometry(
         }
     )
     return collection["features"][0]["geometry"], profile, notes
+
+
+def _record_repair(
+    profile: _Counters,
+    notes: list[str],
+    index: int,
+    original: BaseGeometry,
+    repaired: BaseGeometry,
+    methods: list[str],
+) -> None:
+    original_hash = _geometry_hash(original)
+    repaired_hash = _geometry_hash(repaired)
+    if not methods and original_hash == repaired_hash:
+        return
+    profile.repair_count += 1
+    if len(profile.repairs) >= MAX_REPAIR_RECORDS:
+        if profile.repair_count == MAX_REPAIR_RECORDS:
+            notes.append(
+                f"修复记录超过 {MAX_REPAIR_RECORDS} 条，后续仅计数，"
+                "完整清单需从原始数据复核"
+            )
+        return
+    area_before = _geodesic_area_m2(original)
+    area_after = _geodesic_area_m2(repaired)
+    area_delta = (
+        area_after - area_before
+        if area_before is not None and area_after is not None
+        else None
+    )
+    area_ratio = (
+        area_delta / area_before
+        if area_delta is not None and area_before not in (None, 0)
+        else None
+    )
+    profile.repairs.append(
+        RepairRecord(
+            feature_index=index,
+            method="+".join(methods) if methods else "geometry_rebuild",
+            original_sha256=original_hash,
+            repaired_sha256=repaired_hash,
+            geometry_type_before=original.geom_type,
+            geometry_type_after=repaired.geom_type,
+            area_before_m2=area_before,
+            area_after_m2=area_after,
+            area_delta_m2=area_delta,
+            area_delta_ratio=area_ratio,
+            changed=original_hash != repaired_hash,
+        )
+    )
+
+
+def _geometry_hash(geometry: BaseGeometry) -> str:
+    return hashlib.sha256(to_wkb(geometry)).hexdigest()
+
+
+def _geodesic_area_m2(geometry: BaseGeometry) -> float | None:
+    if geometry.is_empty:
+        return None
+    try:
+        area, _ = _GEOD.geometry_area_perimeter(geometry)
+    except Exception:
+        return None
+    return abs(float(area))
 
 
 def _fix_antimeridian(

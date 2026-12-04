@@ -1,0 +1,130 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "left_index": {
+      "title": "Left Index",
+      "type": "integer"
+    },
+    "right_index": {
+      "title": "Right Index",
+      "type": "integer"
+    },
+    "left_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Left Name"
+    },
+    "right_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Right Name"
+    },
+    "left_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Left Id"
+    },
+    "right_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Right Id"
+    },
+    "match_method": {
+      "title": "Match Method",
+      "type": "string"
+    },
+    "iou": {
+      "title": "Iou",
+      "type": "number"
+    },
+    "symmetric_difference_m2": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Symmetric Difference M2"
+    },
+    "hausdorff_m": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Hausdorff M"
+    },
+    "centroid_distance_m": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Centroid Distance M"
+    },
+    "status": {
+      "default": "match",
+      "title": "Status",
+      "type": "string"
+    },
+    "evidence": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Evidence"
+    }
+  },
+  "required": [
+    "left_index",
+    "right_index",
+    "match_method",
+    "iou"
+  ],
+  "title": "UnitMatch",
+  "type": "object"
+}

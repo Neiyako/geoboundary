@@ -118,6 +118,22 @@ class NaturalRegionRegistry(GeoModel):
     regions: list[NaturalRegionDefinition]
 
 
+class RepairRecord(GeoModel):
+    """几何修复证据：原/修复后哈希、方法、面积与类型变化。"""
+
+    feature_index: int
+    method: str
+    original_sha256: str
+    repaired_sha256: str
+    geometry_type_before: str | None = None
+    geometry_type_after: str | None = None
+    area_before_m2: float | None = None
+    area_after_m2: float | None = None
+    area_delta_m2: float | None = None
+    area_delta_ratio: float | None = None
+    changed: bool = True
+
+
 class GeometryProfile(GeoModel):
     """几何处理策略与前后计数；用于证明反经线/多部件/空洞处理没有静默丢数据。"""
 
@@ -131,6 +147,8 @@ class GeometryProfile(GeoModel):
     empty_after: int = 0
     antimeridian_fixed: int = 0
     make_valid_applied: int = 0
+    repair_count: int = 0
+    repairs: list[RepairRecord] = Field(default_factory=list)
     notes: list[str] = Field(default_factory=list)
 
 
@@ -174,6 +192,153 @@ class QualityCheck(GeoModel):
     evidence: str | None = None
 
 
+class QualityIssue(GeoModel):
+    """单条质量发现；保留 GeoQC 的 fingerprint、severity 与 repair_risk。"""
+
+    code: str
+    message: str
+    category: str | None = None
+    severity: str | None = None
+    fingerprint: str | None = None
+    repair_risk: str | None = None
+    recommendation: str | None = None
+    feature_index: int | None = None
+    evidence: str | None = None
+
+
+class QualityCategoryScore(GeoModel):
+    category: str
+    score: float
+    issue_count: int
+
+
+class UnitRef(GeoModel):
+    name: str | None = None
+    unit_id: str | None = None
+    index: int
+    bbox: tuple[float, float, float, float] | None = None
+
+
+class UnitMatch(GeoModel):
+    left_index: int
+    right_index: int
+    left_name: str | None = None
+    right_name: str | None = None
+    left_id: str | None = None
+    right_id: str | None = None
+    match_method: str
+    iou: float
+    symmetric_difference_m2: float | None = None
+    hausdorff_m: float | None = None
+    centroid_distance_m: float | None = None
+    status: str = "match"
+    evidence: str | None = None
+
+
+class ComparisonReport(GeoModel):
+    schema_version: str = "1.0"
+    generated_at: datetime
+    left_path: str
+    right_path: str
+    left_name: str
+    right_name: str
+    left_source: str | None = None
+    right_source: str | None = None
+    left_crs: str | None = None
+    right_crs: str | None = None
+    comparison_crs: str
+    crs_converted: bool = False
+    left_feature_count: int
+    right_feature_count: int
+    matched_count: int
+    left_only_count: int
+    right_only_count: int
+    geometry_mismatch_count: int
+    boundary_iou: float | None = None
+    boundary_symmetric_difference_m2: float | None = None
+    boundary_hausdorff_m: float | None = None
+    min_iou: float = 0.9
+    containment_threshold: float = 0.8
+    matches: list[UnitMatch] = Field(default_factory=list)
+    left_only: list[UnitRef] = Field(default_factory=list)
+    right_only: list[UnitRef] = Field(default_factory=list)
+    verdict: Verdict
+    warnings: list[str] = Field(default_factory=list)
+
+
+class CoverageReport(GeoModel):
+    schema_version: str = "1.0"
+    generated_at: datetime
+    actual_path: str
+    expected_path: str | None = None
+    expected_source: str
+    actual_count: int
+    expected_count: int | None = None
+    matched_count: int = 0
+    missing: list[UnitRef] = Field(default_factory=list)
+    extra: list[UnitRef] = Field(default_factory=list)
+    geometry_mismatches: list[UnitMatch] = Field(default_factory=list)
+    verdict: Verdict
+    warnings: list[str] = Field(default_factory=list)
+    evidence: list[str] = Field(default_factory=list)
+
+
+class ReplayCheck(GeoModel):
+    check_id: str
+    status: CheckStatus
+    message: str
+    expected: str | None = None
+    actual: str | None = None
+    evidence: str | None = None
+
+
+class ReplayReport(GeoModel):
+    schema_version: str = "1.0"
+    generated_at: datetime
+    dataset_path: str
+    lockfile_path: str | None = None
+    manifest_path: str | None = None
+    status: Verdict
+    manifest_sha256: str | None = None
+    expected_manifest_sha256: str | None = None
+    dataset_fingerprint: str | None = None
+    expected_dataset_fingerprint: str | None = None
+    checks: list[ReplayCheck] = Field(default_factory=list)
+    differences: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+
+
+class LockedFile(GeoModel):
+    path: str
+    sha256: str
+    size_bytes: int
+
+
+class LockedSource(GeoModel):
+    source_id: str
+    release: str | None = None
+    snapshot_id: str | None = None
+    source_url: str | None = None
+    download_url: str | None = None
+    sha256: str | None = None
+    license_name: str | None = None
+    license_url: str | None = None
+    parameters: dict[str, Any] = Field(default_factory=dict)
+
+
+class DatasetLock(GeoModel):
+    schema_version: str = "1.0"
+    dataset_id: str
+    created_at: datetime
+    manifest_path: str = "manifest.json"
+    manifest_sha256: str
+    dataset_fingerprint: str
+    files: list[LockedFile] = Field(default_factory=list)
+    sources: list[LockedSource] = Field(default_factory=list)
+    tool_versions: dict[str, str] = Field(default_factory=dict)
+    parameters: dict[str, Any] = Field(default_factory=dict)
+
+
 class QualityReport(GeoModel):
     schema_version: str = "1.0"
     dataset_path: str
@@ -182,6 +347,15 @@ class QualityReport(GeoModel):
     checks: list[QualityCheck]
     verdict: Verdict
     summary: dict[str, int] = Field(default_factory=dict)
+    dataset_fingerprint: str | None = None
+    geoqc_schema_version: str | None = None
+    quality_score: float | None = None
+    category_scores: list[QualityCategoryScore] = Field(default_factory=list)
+    issues: list[QualityIssue] = Field(default_factory=list)
+    repairs: list[RepairRecord] = Field(default_factory=list)
+    coverage: CoverageReport | None = None
+    comparison: ComparisonReport | None = None
+    replay: ReplayReport | None = None
 
 
 def summarize_checks(checks: Sequence[QualityCheck]) -> dict[str, int]:
@@ -195,10 +369,11 @@ def derive_verdict(checks: Sequence[QualityCheck]) -> Verdict:
     statuses = {check.status for check in checks}
     if CheckStatus.FAIL in statuses:
         return Verdict.FAILED
-    if CheckStatus.WARN in statuses:
-        return Verdict.PASSED_WITH_WARNINGS
+    # skipped/not_run 是证据缺口，优先级高于 warning：缺证据不能折算成通过。
     if not checks or CheckStatus.SKIPPED in statuses or CheckStatus.NOT_RUN in statuses:
         return Verdict.INSUFFICIENT_EVIDENCE
+    if CheckStatus.WARN in statuses:
+        return Verdict.PASSED_WITH_WARNINGS
     return Verdict.PASSED
 
 
@@ -275,7 +450,10 @@ __all__ = [
     "BoundaryRecord",
     "BoundarySource",
     "CheckStatus",
+    "ComparisonReport",
+    "CoverageReport",
     "DatasetLayer",
+    "DatasetLock",
     "DatasetManifest",
     "ExportLayer",
     "ExportResult",
@@ -286,14 +464,23 @@ __all__ = [
     "LicenseEvidence",
     "LicenseObligations",
     "LicenseSummary",
+    "LockedFile",
+    "LockedSource",
     "NaturalRegionDefinition",
     "NaturalRegionRegistry",
+    "QualityCategoryScore",
     "QualityCheck",
+    "QualityIssue",
     "QualityReport",
     "RegionCandidate",
+    "ReplayCheck",
+    "ReplayReport",
+    "RepairRecord",
     "ResolveResult",
     "ResolveStatus",
     "SourceRegistry",
+    "UnitMatch",
+    "UnitRef",
     "Verdict",
     "derive_verdict",
     "summarize_checks",

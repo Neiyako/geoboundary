@@ -1,0 +1,311 @@
+{
+  "$defs": {
+    "UnitMatch": {
+      "additionalProperties": false,
+      "properties": {
+        "left_index": {
+          "title": "Left Index",
+          "type": "integer"
+        },
+        "right_index": {
+          "title": "Right Index",
+          "type": "integer"
+        },
+        "left_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Left Name"
+        },
+        "right_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Right Name"
+        },
+        "left_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Left Id"
+        },
+        "right_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Right Id"
+        },
+        "match_method": {
+          "title": "Match Method",
+          "type": "string"
+        },
+        "iou": {
+          "title": "Iou",
+          "type": "number"
+        },
+        "symmetric_difference_m2": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Symmetric Difference M2"
+        },
+        "hausdorff_m": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hausdorff M"
+        },
+        "centroid_distance_m": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Centroid Distance M"
+        },
+        "status": {
+          "default": "match",
+          "title": "Status",
+          "type": "string"
+        },
+        "evidence": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evidence"
+        }
+      },
+      "required": [
+        "left_index",
+        "right_index",
+        "match_method",
+        "iou"
+      ],
+      "title": "UnitMatch",
+      "type": "object"
+    },
+    "UnitRef": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "unit_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit Id"
+        },
+        "index": {
+          "title": "Index",
+          "type": "integer"
+        },
+        "bbox": {
+          "anyOf": [
+            {
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bbox"
+        }
+      },
+      "required": [
+        "index"
+      ],
+      "title": "UnitRef",
+      "type": "object"
+    },
+    "Verdict": {
+      "enum": [
+        "passed",
+        "passed_with_warnings",
+        "failed",
+        "insufficient_evidence"
+      ],
+      "title": "Verdict",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "generated_at": {
+      "format": "date-time",
+      "title": "Generated At",
+      "type": "string"
+    },
+    "actual_path": {
+      "title": "Actual Path",
+      "type": "string"
+    },
+    "expected_path": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected Path"
+    },
+    "expected_source": {
+      "title": "Expected Source",
+      "type": "string"
+    },
+    "actual_count": {
+      "title": "Actual Count",
+      "type": "integer"
+    },
+    "expected_count": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected Count"
+    },
+    "matched_count": {
+      "default": 0,
+      "title": "Matched Count",
+      "type": "integer"
+    },
+    "missing": {
+      "items": {
+        "$ref": "#/$defs/UnitRef"
+      },
+      "title": "Missing",
+      "type": "array"
+    },
+    "extra": {
+      "items": {
+        "$ref": "#/$defs/UnitRef"
+      },
+      "title": "Extra",
+      "type": "array"
+    },
+    "geometry_mismatches": {
+      "items": {
+        "$ref": "#/$defs/UnitMatch"
+      },
+      "title": "Geometry Mismatches",
+      "type": "array"
+    },
+    "verdict": {
+      "$ref": "#/$defs/Verdict"
+    },
+    "warnings": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
+    },
+    "evidence": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Evidence",
+      "type": "array"
+    }
+  },
+  "required": [
+    "generated_at",
+    "actual_path",
+    "expected_source",
+    "actual_count",
+    "verdict"
+  ],
+  "title": "CoverageReport",
+  "type": "object"
+}

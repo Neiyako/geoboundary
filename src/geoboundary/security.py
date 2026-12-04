@@ -1,13 +1,16 @@
-"""安全下载与解压：HTTPS、大小上限、路径穿越拒绝、无 shell。"""
+"""安全下载与解压：HTTPS、有界重试、大小上限、路径穿越拒绝、无 shell。"""
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import os
 import shutil
 import stat
 import tempfile
+import time
 import zipfile
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlparse
@@ -17,6 +20,8 @@ import httpx
 from .errors import (
     ChecksumError,
     DownloadTooLargeError,
+    NetworkTimeoutError,
+    RateLimitedError,
     SourceError,
     UnsafeArchiveError,
 )
@@ -25,6 +30,11 @@ DEFAULT_MAX_DOWNLOAD_BYTES = 200 * 1024 * 1024
 DEFAULT_MAX_ARCHIVE_BYTES = 500 * 1024 * 1024
 DEFAULT_MAX_ARCHIVE_ENTRIES = 1_000
 DEFAULT_MAX_ARCHIVE_ENTRY_BYTES = 200 * 1024 * 1024
+DEFAULT_MAX_COMPRESSION_RATIO = 100.0
+DEFAULT_MAX_RETRIES = 2
+DEFAULT_RETRY_BACKOFF = 0.5
+DEFAULT_HTTP_TIMEOUT = 60.0
+MAX_RETRY_DELAY = 30.0
 _CHUNK_SIZE = 256 * 1024
 
 
@@ -37,6 +47,15 @@ class DownloadResult:
     sha256_header: str | None
 
 
+class _RetryableHTTPStatus(Exception):
+    """内部信号：429/5xx 可重试状态，不暴露给调用方。"""
+
+    def __init__(self, status: int, retry_after: str | None) -> None:
+        super().__init__(status)
+        self.status = status
+        self.retry_after = retry_after
+
+
 def _require_https(url: str) -> None:
     parsed = urlparse(url)
     if parsed.scheme != "https":
@@ -46,6 +65,15 @@ def _require_https(url: str) -> None:
         )
 
 
+def _retry_delay(attempt: int, retry_after: str | None, backoff: float) -> float:
+    """指数退避；尊重 Retry-After（秒），并封顶以避免异常头导致长时间挂起。"""
+    delay = backoff * (2**attempt)
+    if retry_after is not None:
+        with contextlib.suppress(ValueError):
+            delay = max(delay, float(retry_after))
+    return min(max(delay, 0.0), MAX_RETRY_DELAY)
+
+
 def download(
     url: str,
     destination: Path,
@@ -53,8 +81,22 @@ def download(
     client: httpx.Client,
     max_bytes: int = DEFAULT_MAX_DOWNLOAD_BYTES,
     expected_sha256: str | None = None,
+    max_retries: int = DEFAULT_MAX_RETRIES,
+    sleep: Callable[[float], None] | None = None,
+    backoff: float = DEFAULT_RETRY_BACKOFF,
+    timeout: float = DEFAULT_HTTP_TIMEOUT,
+    on_bytes: Callable[[int, int | None], None] | None = None,
 ) -> DownloadResult:
-    """流式下载到私有临时文件，校验大小与 SHA-256 后原子替换目标。"""
+    """流式下载到私有临时文件，校验大小与 SHA-256 后原子替换目标。
+
+    429/5xx 与超时按 ``max_retries`` 有界重试；``sleep`` 可注入以便测试不睡眠。
+    每个请求都带显式超时，重试次数有上限，不会无限挂起。
+    ``on_bytes`` 每写入一块数据后收到 ``(已下载字节, Content-Length 或 None)``，
+    可用于进度上报或协作式取消（在回调里抛异常即中止下载）。
+    """
+    if max_retries < 0:
+        raise ValueError("max_retries 不能为负数")
+    sleep_fn = sleep or time.sleep
     _require_https(url)
     destination = Path(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -64,46 +106,94 @@ def download(
     size = 0
     sha256_header: str | None = None
     content_type: str | None = None
+    declared_total: int | None = None
     try:
-        try:
-            with client.stream("GET", url, follow_redirects=True, timeout=60.0) as response:
-                _require_https(str(response.url))
-                response.raise_for_status()
-                sha256_header = response.headers.get("X-Content-SHA256")
-                content_type = response.headers.get("Content-Type")
-                content_length = response.headers.get("Content-Length")
-                if content_length is not None and int(content_length) > max_bytes:
-                    raise DownloadTooLargeError(
-                        f"响应 Content-Length={content_length} 超过上限 {max_bytes}：{url}",
-                        suggestions=["确认边界变体（simplified/full）或提高 max_bytes"],
-                    )
-                with tmp_path.open("wb") as handle:
-                    for chunk in response.iter_bytes(_CHUNK_SIZE):
-                        size += len(chunk)
-                        if size > max_bytes:
+        attempt = 0
+        while True:
+            digest = hashlib.sha256()
+            size = 0
+            sha256_header = None
+            content_type = None
+            declared_total = None
+            try:
+                with client.stream("GET", url, follow_redirects=True, timeout=timeout) as response:
+                    _require_https(str(response.url))
+                    status = response.status_code
+                    if status == 429 or status >= 500:
+                        raise _RetryableHTTPStatus(status, response.headers.get("Retry-After"))
+                    response.raise_for_status()
+                    sha256_header = response.headers.get("X-Content-SHA256")
+                    content_type = response.headers.get("Content-Type")
+                    content_length = response.headers.get("Content-Length")
+                    if content_length is not None:
+                        try:
+                            declared_size = int(content_length)
+                        except ValueError:
+                            raise SourceError(
+                                f"响应 Content-Length 非法：{content_length!r}：{url}",
+                                code="http_error",
+                                recoverable=True,
+                                suggestions=["稍后重试"],
+                            ) from None
+                        if declared_size > max_bytes:
                             raise DownloadTooLargeError(
-                                f"下载超过上限 {max_bytes} 字节：{url}",
-                                suggestions=[
-                                    "改用 simplified 变体",
-                                    "提高 max_bytes 后重试",
-                                ],
+                                f"响应 Content-Length={declared_size} 超过上限 {max_bytes}：{url}",
+                                suggestions=["确认边界变体（simplified/full）或提高 max_bytes"],
                             )
-                        digest.update(chunk)
-                        handle.write(chunk)
-        except httpx.HTTPStatusError as exc:
-            raise SourceError(
-                f"下载失败，HTTP {exc.response.status_code}：{url}",
-                code="http_error",
-                recoverable=True,
-                suggestions=["稍后重试", "检查边界 ID/版本是否仍可用"],
-            ) from exc
-        except httpx.HTTPError as exc:
-            raise SourceError(
-                f"网络错误：{exc}",
-                code="network_error",
-                recoverable=True,
-                suggestions=["检查网络后重试"],
-            ) from exc
+                        declared_total = declared_size
+                    with tmp_path.open("wb") as handle:
+                        for chunk in response.iter_bytes(_CHUNK_SIZE):
+                            size += len(chunk)
+                            if size > max_bytes:
+                                raise DownloadTooLargeError(
+                                    f"下载超过上限 {max_bytes} 字节：{url}",
+                                    suggestions=[
+                                        "改用 simplified 变体",
+                                        "提高 max_bytes 后重试",
+                                    ],
+                                )
+                            digest.update(chunk)
+                            handle.write(chunk)
+                            if on_bytes is not None:
+                                on_bytes(size, declared_total)
+                break
+            except _RetryableHTTPStatus as exc:
+                if attempt >= max_retries:
+                    if exc.status == 429:
+                        raise RateLimitedError(
+                            f"下载被限流（HTTP 429）：{url}",
+                            suggestions=["退避后重试", "降低请求频率或改用缓存"],
+                        ) from exc
+                    raise SourceError(
+                        f"下载失败，HTTP {exc.status}：{url}",
+                        code="http_error",
+                        recoverable=True,
+                        suggestions=["稍后重试", "检查边界 ID/版本是否仍可用"],
+                    ) from exc
+                sleep_fn(_retry_delay(attempt, exc.retry_after, backoff))
+                attempt += 1
+            except httpx.TimeoutException as exc:
+                if attempt >= max_retries:
+                    raise NetworkTimeoutError(
+                        f"下载超时（{timeout} 秒）：{url}",
+                        suggestions=["检查网络后重试", "提高 timeout 后重试"],
+                    ) from exc
+                sleep_fn(_retry_delay(attempt, None, backoff))
+                attempt += 1
+            except httpx.HTTPStatusError as exc:
+                raise SourceError(
+                    f"下载失败，HTTP {exc.response.status_code}：{url}",
+                    code="http_error",
+                    recoverable=True,
+                    suggestions=["稍后重试", "检查边界 ID/版本是否仍可用"],
+                ) from exc
+            except httpx.HTTPError as exc:
+                raise SourceError(
+                    f"网络错误：{exc}",
+                    code="network_error",
+                    recoverable=True,
+                    suggestions=["检查网络后重试"],
+                ) from exc
 
         computed = digest.hexdigest()
         expected = expected_sha256 or sha256_header
@@ -141,14 +231,109 @@ def verify_sha256(path: Path, expected: str) -> str:
     return computed
 
 
-def _entry_is_safe(name: str) -> bool:
+def _normalize_entry_path(name: str) -> PurePosixPath:
+    """校验并规范化 zip 条目名；拒绝 NUL、绝对、盘符、UNC 与 `..`。"""
+    if not name or "\x00" in name:
+        raise UnsafeArchiveError(f"压缩包包含非法条目名：{name!r}")
     pure = PurePosixPath(name.replace("\\", "/"))
     if pure.is_absolute():
-        return False
-    if any(part in {"..", ""} for part in pure.parts):
-        return False
-    # Windows 盘符/UNC 路径
-    return not (pure.parts and (":" in pure.parts[0] or pure.parts[0].startswith("~")))
+        raise UnsafeArchiveError(f"压缩包包含绝对路径：{name!r}")
+    parts = pure.parts
+    if not parts or any(part in {"..", ""} for part in parts):
+        raise UnsafeArchiveError(f"压缩包包含不安全路径：{name!r}")
+    first = parts[0]
+    if ":" in first or first.startswith("~"):
+        raise UnsafeArchiveError(f"压缩包包含盘符或 UNC 路径：{name!r}")
+    return pure
+
+
+def _plan_extraction(
+    infos: list[zipfile.ZipInfo],
+    dest_root: Path,
+    *,
+    max_entries: int,
+    max_total_bytes: int,
+    max_entry_bytes: int,
+    max_compression_ratio: float,
+) -> list[tuple[zipfile.ZipInfo, Path]]:
+    """只读校验全部条目；返回待写出的 (条目, 目标路径) 列表。"""
+    if len(infos) > max_entries:
+        raise UnsafeArchiveError(f"压缩包条目数 {len(infos)} 超过上限 {max_entries}")
+    plans: list[tuple[zipfile.ZipInfo, Path]] = []
+    seen: set[str] = set()
+    file_names: set[str] = set()
+    directory_names: set[str] = set()
+    total_declared = 0
+    for info in infos:
+        relative = _normalize_entry_path(info.filename)
+        key = relative.as_posix().casefold()
+        if key in seen:
+            raise UnsafeArchiveError(f"压缩包包含重复条目：{info.filename!r}")
+        seen.add(key)
+        if info.flag_bits & 0x1 or info.flag_bits & 0x40:
+            raise UnsafeArchiveError(f"压缩包包含加密条目：{info.filename!r}")
+        mode = info.external_attr >> 16
+        file_type = stat.S_IFMT(mode)
+        if file_type == stat.S_IFLNK:
+            raise UnsafeArchiveError(f"压缩包包含符号链接：{info.filename!r}")
+        if info.is_dir() or file_type == stat.S_IFDIR:
+            if key in file_names:
+                raise UnsafeArchiveError(f"压缩包条目与文件冲突：{info.filename!r}")
+            directory_names.add(key)
+            continue
+        # 许多 zip 只写权限位（类型位为 0），按普通文件处理；明确的其他类型拒绝。
+        if file_type not in {0, stat.S_IFREG}:
+            raise UnsafeArchiveError(f"压缩包包含特殊文件条目：{info.filename!r}")
+        if key in directory_names:
+            raise UnsafeArchiveError(f"压缩包条目与目录冲突：{info.filename!r}")
+        parts = relative.parts
+        for index in range(1, len(parts)):
+            ancestor = "/".join(parts[:index]).casefold()
+            if ancestor in file_names:
+                raise UnsafeArchiveError(f"压缩包条目与文件冲突：{info.filename!r}")
+            directory_names.add(ancestor)
+        file_names.add(key)
+        total_declared += info.file_size
+        if info.file_size > max_entry_bytes:
+            raise UnsafeArchiveError(
+                f"条目 {info.filename!r} 声明大小 {info.file_size} 超过上限 {max_entry_bytes}"
+            )
+        if total_declared > max_total_bytes:
+            raise UnsafeArchiveError(f"解压总大小超过上限 {max_total_bytes}")
+        if info.file_size > 0 and (
+            info.compress_size == 0 or info.file_size / info.compress_size > max_compression_ratio
+        ):
+            raise UnsafeArchiveError(
+                f"条目 {info.filename!r} 压缩比异常"
+                f"（{info.file_size}/{info.compress_size}），疑似压缩炸弹"
+            )
+        target = (dest_root / relative.as_posix()).resolve()
+        if not target.is_relative_to(dest_root):
+            raise UnsafeArchiveError(f"压缩包路径逃逸：{info.filename!r}")
+        plans.append((info, target))
+    return plans
+
+
+def _make_parents(directory: Path, dest_root: Path, created: list[Path]) -> None:
+    if directory.is_dir():
+        return
+    missing: list[Path] = []
+    current = directory
+    while current != dest_root and not current.exists():
+        missing.append(current)
+        current = current.parent
+    directory.mkdir(parents=True, exist_ok=True)
+    created.extend(missing)
+
+
+def _rollback(extracted: list[Path], created_dirs: list[Path]) -> None:
+    """删除本次已写出的文件与新建目录，保证恶意压缩包不留下任何内容。"""
+    for path in reversed(extracted):
+        with contextlib.suppress(OSError):
+            path.unlink(missing_ok=True)
+    for directory in sorted(created_dirs, key=lambda p: len(p.parts), reverse=True):
+        with contextlib.suppress(OSError):
+            directory.rmdir()
 
 
 def safe_extract_zip(
@@ -158,50 +343,50 @@ def safe_extract_zip(
     max_entries: int = DEFAULT_MAX_ARCHIVE_ENTRIES,
     max_total_bytes: int = DEFAULT_MAX_ARCHIVE_BYTES,
     max_entry_bytes: int = DEFAULT_MAX_ARCHIVE_ENTRY_BYTES,
+    max_compression_ratio: float = DEFAULT_MAX_COMPRESSION_RATIO,
 ) -> list[Path]:
-    """拒绝绝对路径、`..`、符号链接、加密条目与超限压缩包。"""
+    """校验全部条目后解压；失败时回滚已写文件。
+
+    拒绝绝对路径、盘符/UNC、`..`、重复条目、符号链接、加密条目、
+    特殊文件、超限条目数与声明/实际大小、以及异常压缩比（压缩炸弹）。
+    """
     archive = Path(archive)
     destination = Path(destination)
-    destination.mkdir(parents=True, exist_ok=True)
     dest_root = destination.resolve()
-    extracted: list[Path] = []
-
-    with zipfile.ZipFile(archive) as bundle:
-        infos = bundle.infolist()
-        if len(infos) > max_entries:
-            raise UnsafeArchiveError(
-                f"压缩包条目数 {len(infos)} 超过上限 {max_entries}",
+    dest_existed = dest_root.exists()
+    try:
+        with zipfile.ZipFile(archive) as bundle:
+            plans = _plan_extraction(
+                bundle.infolist(),
+                dest_root,
+                max_entries=max_entries,
+                max_total_bytes=max_total_bytes,
+                max_entry_bytes=max_entry_bytes,
+                max_compression_ratio=max_compression_ratio,
             )
-        total = 0
-        for info in infos:
-            if not _entry_is_safe(info.filename):
-                raise UnsafeArchiveError(f"压缩包包含不安全路径：{info.filename!r}")
-            if info.flag_bits & 0x1:
-                raise UnsafeArchiveError(f"压缩包包含加密条目：{info.filename!r}")
-            mode = info.external_attr >> 16
-            if stat.S_ISLNK(mode):
-                raise UnsafeArchiveError(f"压缩包包含符号链接：{info.filename!r}")
-            if info.is_dir():
-                continue
-            total += info.file_size
-            if info.file_size > max_entry_bytes:
-                raise UnsafeArchiveError(
-                    f"条目 {info.filename!r} 大小 {info.file_size} "
-                    f"超过上限 {max_entry_bytes}",
-                )
-            if total > max_total_bytes:
-                raise UnsafeArchiveError(f"解压总大小超过上限 {max_total_bytes}")
-
-        for info in infos:
-            if info.is_dir():
-                continue
-            relative = PurePosixPath(info.filename.replace("\\", "/"))
-            target = (dest_root / relative).resolve()
-            if not target.is_relative_to(dest_root):
-                raise UnsafeArchiveError(f"压缩包路径逃逸：{info.filename!r}")
-            target.parent.mkdir(parents=True, exist_ok=True)
-            with bundle.open(info) as source, target.open("wb") as sink:
-                shutil.copyfileobj(source, sink)
-            extracted.append(target)
-
-    return extracted
+            extracted: list[Path] = []
+            created_dirs: list[Path] = [] if dest_existed else [dest_root]
+            actual_total = 0
+            try:
+                for info, target in plans:
+                    _make_parents(target.parent, dest_root, created_dirs)
+                    sink = target.open("wb")
+                    extracted.append(target)
+                    entry_bytes = 0
+                    with bundle.open(info) as source, sink:
+                        while chunk := source.read(_CHUNK_SIZE):
+                            entry_bytes += len(chunk)
+                            actual_total += len(chunk)
+                            if entry_bytes > max_entry_bytes:
+                                raise UnsafeArchiveError(
+                                    f"条目 {info.filename!r} 实际大小超过上限 {max_entry_bytes}"
+                                )
+                            if actual_total > max_total_bytes:
+                                raise UnsafeArchiveError(f"解压总大小超过上限 {max_total_bytes}")
+                            sink.write(chunk)
+            except BaseException:
+                _rollback(extracted, created_dirs)
+                raise
+            return extracted
+    except zipfile.BadZipFile as exc:
+        raise UnsafeArchiveError(f"无法安全读取压缩包 {archive}：{exc}") from exc

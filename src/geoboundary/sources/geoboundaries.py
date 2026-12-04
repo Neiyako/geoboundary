@@ -24,6 +24,7 @@ from ..errors import (
     ValidationInputError,
 )
 from ..licensing import license_flags
+from ..lockfile import write_lockfile
 from ..models import (
     BoundaryRecord,
     DatasetLayer,
@@ -436,6 +437,7 @@ class GeoBoundariesSource:
         )
         manifest_path = dataset_dir / "manifest.json"
         manifest_path.write_text(manifest.model_dump_json(indent=2), encoding="utf-8")
+        write_lockfile(dataset_dir, manifest)
 
         return FetchResult(
             dataset_path=str(boundary_path),

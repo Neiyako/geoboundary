@@ -1,0 +1,20 @@
+name: live-sources
+
+on:
+  workflow_dispatch:
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+          enable-cache: true
+      - name: Sync with optional sources
+        run: uv sync --locked --dev --extra quality --extra overture --extra osm
+      - name: Live source smoke tests
+        env:
+          GEOBOUNDARY_LIVE: "1"
+        run: uv run pytest -q -rs tests/live -m live

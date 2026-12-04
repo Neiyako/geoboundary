@@ -96,3 +96,38 @@ class LicenseBlockedError(GeoBoundaryError):
 class ExportError(GeoBoundaryError):
     def __init__(self, message: str, *, code: str = "export_error", **kwargs: Any) -> None:
         super().__init__(code=code, message=message, **kwargs)
+
+
+class ComparisonError(GeoBoundaryError):
+    def __init__(
+        self, message: str, *, code: str = "comparison_error", **kwargs: Any
+    ) -> None:
+        super().__init__(code=code, message=message, **kwargs)
+
+
+class CoverageError(GeoBoundaryError):
+    def __init__(
+        self, message: str, *, code: str = "coverage_error", **kwargs: Any
+    ) -> None:
+        super().__init__(code=code, message=message, **kwargs)
+
+
+class ReplayError(GeoBoundaryError):
+    def __init__(self, message: str, *, code: str = "replay_error", **kwargs: Any) -> None:
+        super().__init__(code=code, message=message, **kwargs)
+
+
+class RateLimitedError(GeoBoundaryError):
+    """远端限流（HTTP 429）；默认可恢复，调用方应退避后重试。"""
+
+    def __init__(self, message: str, **kwargs: Any) -> None:
+        kwargs.setdefault("recoverable", True)
+        super().__init__(code="rate_limited", message=message, **kwargs)
+
+
+class NetworkTimeoutError(GeoBoundaryError):
+    """网络请求超时；默认可恢复，可重试或提高超时阈值。"""
+
+    def __init__(self, message: str, **kwargs: Any) -> None:
+        kwargs.setdefault("recoverable", True)
+        super().__init__(code="timeout", message=message, **kwargs)

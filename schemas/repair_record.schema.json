@@ -1,0 +1,107 @@
+{
+  "additionalProperties": false,
+  "description": "几何修复证据：原/修复后哈希、方法、面积与类型变化。",
+  "properties": {
+    "feature_index": {
+      "title": "Feature Index",
+      "type": "integer"
+    },
+    "method": {
+      "title": "Method",
+      "type": "string"
+    },
+    "original_sha256": {
+      "title": "Original Sha256",
+      "type": "string"
+    },
+    "repaired_sha256": {
+      "title": "Repaired Sha256",
+      "type": "string"
+    },
+    "geometry_type_before": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Geometry Type Before"
+    },
+    "geometry_type_after": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Geometry Type After"
+    },
+    "area_before_m2": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Area Before M2"
+    },
+    "area_after_m2": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Area After M2"
+    },
+    "area_delta_m2": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Area Delta M2"
+    },
+    "area_delta_ratio": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Area Delta Ratio"
+    },
+    "changed": {
+      "default": true,
+      "title": "Changed",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "feature_index",
+    "method",
+    "original_sha256",
+    "repaired_sha256"
+  ],
+  "title": "RepairRecord",
+  "type": "object"
+}

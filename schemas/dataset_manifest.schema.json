@@ -180,6 +180,315 @@
       "title": "CheckStatus",
       "type": "string"
     },
+    "ComparisonReport": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "generated_at": {
+          "format": "date-time",
+          "title": "Generated At",
+          "type": "string"
+        },
+        "left_path": {
+          "title": "Left Path",
+          "type": "string"
+        },
+        "right_path": {
+          "title": "Right Path",
+          "type": "string"
+        },
+        "left_name": {
+          "title": "Left Name",
+          "type": "string"
+        },
+        "right_name": {
+          "title": "Right Name",
+          "type": "string"
+        },
+        "left_source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Left Source"
+        },
+        "right_source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Right Source"
+        },
+        "left_crs": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Left Crs"
+        },
+        "right_crs": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Right Crs"
+        },
+        "comparison_crs": {
+          "title": "Comparison Crs",
+          "type": "string"
+        },
+        "crs_converted": {
+          "default": false,
+          "title": "Crs Converted",
+          "type": "boolean"
+        },
+        "left_feature_count": {
+          "title": "Left Feature Count",
+          "type": "integer"
+        },
+        "right_feature_count": {
+          "title": "Right Feature Count",
+          "type": "integer"
+        },
+        "matched_count": {
+          "title": "Matched Count",
+          "type": "integer"
+        },
+        "left_only_count": {
+          "title": "Left Only Count",
+          "type": "integer"
+        },
+        "right_only_count": {
+          "title": "Right Only Count",
+          "type": "integer"
+        },
+        "geometry_mismatch_count": {
+          "title": "Geometry Mismatch Count",
+          "type": "integer"
+        },
+        "boundary_iou": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Boundary Iou"
+        },
+        "boundary_symmetric_difference_m2": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Boundary Symmetric Difference M2"
+        },
+        "boundary_hausdorff_m": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Boundary Hausdorff M"
+        },
+        "min_iou": {
+          "default": 0.9,
+          "title": "Min Iou",
+          "type": "number"
+        },
+        "containment_threshold": {
+          "default": 0.8,
+          "title": "Containment Threshold",
+          "type": "number"
+        },
+        "matches": {
+          "items": {
+            "$ref": "#/$defs/UnitMatch"
+          },
+          "title": "Matches",
+          "type": "array"
+        },
+        "left_only": {
+          "items": {
+            "$ref": "#/$defs/UnitRef"
+          },
+          "title": "Left Only",
+          "type": "array"
+        },
+        "right_only": {
+          "items": {
+            "$ref": "#/$defs/UnitRef"
+          },
+          "title": "Right Only",
+          "type": "array"
+        },
+        "verdict": {
+          "$ref": "#/$defs/Verdict"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Warnings",
+          "type": "array"
+        }
+      },
+      "required": [
+        "generated_at",
+        "left_path",
+        "right_path",
+        "left_name",
+        "right_name",
+        "comparison_crs",
+        "left_feature_count",
+        "right_feature_count",
+        "matched_count",
+        "left_only_count",
+        "right_only_count",
+        "geometry_mismatch_count",
+        "verdict"
+      ],
+      "title": "ComparisonReport",
+      "type": "object"
+    },
+    "CoverageReport": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "generated_at": {
+          "format": "date-time",
+          "title": "Generated At",
+          "type": "string"
+        },
+        "actual_path": {
+          "title": "Actual Path",
+          "type": "string"
+        },
+        "expected_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Path"
+        },
+        "expected_source": {
+          "title": "Expected Source",
+          "type": "string"
+        },
+        "actual_count": {
+          "title": "Actual Count",
+          "type": "integer"
+        },
+        "expected_count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Count"
+        },
+        "matched_count": {
+          "default": 0,
+          "title": "Matched Count",
+          "type": "integer"
+        },
+        "missing": {
+          "items": {
+            "$ref": "#/$defs/UnitRef"
+          },
+          "title": "Missing",
+          "type": "array"
+        },
+        "extra": {
+          "items": {
+            "$ref": "#/$defs/UnitRef"
+          },
+          "title": "Extra",
+          "type": "array"
+        },
+        "geometry_mismatches": {
+          "items": {
+            "$ref": "#/$defs/UnitMatch"
+          },
+          "title": "Geometry Mismatches",
+          "type": "array"
+        },
+        "verdict": {
+          "$ref": "#/$defs/Verdict"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Warnings",
+          "type": "array"
+        },
+        "evidence": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence",
+          "type": "array"
+        }
+      },
+      "required": [
+        "generated_at",
+        "actual_path",
+        "expected_source",
+        "actual_count",
+        "verdict"
+      ],
+      "title": "CoverageReport",
+      "type": "object"
+    },
     "DatasetLayer": {
       "additionalProperties": false,
       "properties": {
@@ -449,6 +758,30 @@
       "title": "LicenseEvidence",
       "type": "object"
     },
+    "QualityCategoryScore": {
+      "additionalProperties": false,
+      "properties": {
+        "category": {
+          "title": "Category",
+          "type": "string"
+        },
+        "score": {
+          "title": "Score",
+          "type": "number"
+        },
+        "issue_count": {
+          "title": "Issue Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "category",
+        "score",
+        "issue_count"
+      ],
+      "title": "QualityCategoryScore",
+      "type": "object"
+    },
     "QualityCheck": {
       "additionalProperties": false,
       "properties": {
@@ -505,6 +838,110 @@
       "title": "QualityCheck",
       "type": "object"
     },
+    "QualityIssue": {
+      "additionalProperties": false,
+      "description": "单条质量发现；保留 GeoQC 的 fingerprint、severity 与 repair_risk。",
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "category": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Category"
+        },
+        "severity": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Severity"
+        },
+        "fingerprint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fingerprint"
+        },
+        "repair_risk": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Repair Risk"
+        },
+        "recommendation": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Recommendation"
+        },
+        "feature_index": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Feature Index"
+        },
+        "evidence": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evidence"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "QualityIssue",
+      "type": "object"
+    },
     "QualityReport": {
       "additionalProperties": false,
       "properties": {
@@ -542,6 +979,96 @@
           },
           "title": "Summary",
           "type": "object"
+        },
+        "dataset_fingerprint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dataset Fingerprint"
+        },
+        "geoqc_schema_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Geoqc Schema Version"
+        },
+        "quality_score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Quality Score"
+        },
+        "category_scores": {
+          "items": {
+            "$ref": "#/$defs/QualityCategoryScore"
+          },
+          "title": "Category Scores",
+          "type": "array"
+        },
+        "issues": {
+          "items": {
+            "$ref": "#/$defs/QualityIssue"
+          },
+          "title": "Issues",
+          "type": "array"
+        },
+        "repairs": {
+          "items": {
+            "$ref": "#/$defs/RepairRecord"
+          },
+          "title": "Repairs",
+          "type": "array"
+        },
+        "coverage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CoverageReport"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "comparison": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ComparisonReport"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "replay": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReplayReport"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -552,6 +1079,490 @@
         "verdict"
       ],
       "title": "QualityReport",
+      "type": "object"
+    },
+    "RepairRecord": {
+      "additionalProperties": false,
+      "description": "几何修复证据：原/修复后哈希、方法、面积与类型变化。",
+      "properties": {
+        "feature_index": {
+          "title": "Feature Index",
+          "type": "integer"
+        },
+        "method": {
+          "title": "Method",
+          "type": "string"
+        },
+        "original_sha256": {
+          "title": "Original Sha256",
+          "type": "string"
+        },
+        "repaired_sha256": {
+          "title": "Repaired Sha256",
+          "type": "string"
+        },
+        "geometry_type_before": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Geometry Type Before"
+        },
+        "geometry_type_after": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Geometry Type After"
+        },
+        "area_before_m2": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Area Before M2"
+        },
+        "area_after_m2": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Area After M2"
+        },
+        "area_delta_m2": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Area Delta M2"
+        },
+        "area_delta_ratio": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Area Delta Ratio"
+        },
+        "changed": {
+          "default": true,
+          "title": "Changed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "feature_index",
+        "method",
+        "original_sha256",
+        "repaired_sha256"
+      ],
+      "title": "RepairRecord",
+      "type": "object"
+    },
+    "ReplayCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "check_id": {
+          "title": "Check Id",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/CheckStatus"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "expected": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected"
+        },
+        "actual": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Actual"
+        },
+        "evidence": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evidence"
+        }
+      },
+      "required": [
+        "check_id",
+        "status",
+        "message"
+      ],
+      "title": "ReplayCheck",
+      "type": "object"
+    },
+    "ReplayReport": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "generated_at": {
+          "format": "date-time",
+          "title": "Generated At",
+          "type": "string"
+        },
+        "dataset_path": {
+          "title": "Dataset Path",
+          "type": "string"
+        },
+        "lockfile_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lockfile Path"
+        },
+        "manifest_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Manifest Path"
+        },
+        "status": {
+          "$ref": "#/$defs/Verdict"
+        },
+        "manifest_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Manifest Sha256"
+        },
+        "expected_manifest_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Manifest Sha256"
+        },
+        "dataset_fingerprint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dataset Fingerprint"
+        },
+        "expected_dataset_fingerprint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Dataset Fingerprint"
+        },
+        "checks": {
+          "items": {
+            "$ref": "#/$defs/ReplayCheck"
+          },
+          "title": "Checks",
+          "type": "array"
+        },
+        "differences": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Differences",
+          "type": "array"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Warnings",
+          "type": "array"
+        }
+      },
+      "required": [
+        "generated_at",
+        "dataset_path",
+        "status"
+      ],
+      "title": "ReplayReport",
+      "type": "object"
+    },
+    "UnitMatch": {
+      "additionalProperties": false,
+      "properties": {
+        "left_index": {
+          "title": "Left Index",
+          "type": "integer"
+        },
+        "right_index": {
+          "title": "Right Index",
+          "type": "integer"
+        },
+        "left_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Left Name"
+        },
+        "right_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Right Name"
+        },
+        "left_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Left Id"
+        },
+        "right_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Right Id"
+        },
+        "match_method": {
+          "title": "Match Method",
+          "type": "string"
+        },
+        "iou": {
+          "title": "Iou",
+          "type": "number"
+        },
+        "symmetric_difference_m2": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Symmetric Difference M2"
+        },
+        "hausdorff_m": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hausdorff M"
+        },
+        "centroid_distance_m": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Centroid Distance M"
+        },
+        "status": {
+          "default": "match",
+          "title": "Status",
+          "type": "string"
+        },
+        "evidence": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evidence"
+        }
+      },
+      "required": [
+        "left_index",
+        "right_index",
+        "match_method",
+        "iou"
+      ],
+      "title": "UnitMatch",
+      "type": "object"
+    },
+    "UnitRef": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "unit_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit Id"
+        },
+        "index": {
+          "title": "Index",
+          "type": "integer"
+        },
+        "bbox": {
+          "anyOf": [
+            {
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bbox"
+        }
+      },
+      "required": [
+        "index"
+      ],
+      "title": "UnitRef",
       "type": "object"
     },
     "Verdict": {

@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -43,6 +44,7 @@ class Cache:
         max_bytes: int = DEFAULT_MAX_DOWNLOAD_BYTES,
         refresh: bool = False,
         expected_sha256: str | None = None,
+        on_bytes: Callable[[int, int | None], None] | None = None,
     ) -> CacheEntry:
         expected = expected_sha256.strip().lower() if expected_sha256 else None
         entry_dir = self.root / self._key(url)
@@ -70,6 +72,7 @@ class Cache:
             client=client,
             max_bytes=max_bytes,
             expected_sha256=expected,
+            on_bytes=on_bytes,
         )
         final_path = self.root / result.sha256
         os.replace(tmp_path, final_path)

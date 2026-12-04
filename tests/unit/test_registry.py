@@ -3,10 +3,10 @@ from __future__ import annotations
 from geoboundary.registry import active_source_ids, find_source, load_registry
 
 
-def test_registry_contains_four_sources():
+def test_registry_contains_all_sources():
     registry = load_registry()
     ids = [entry.id for entry in registry.sources]
-    assert ids == ["geoboundaries", "naturalearth", "wkls", "osm"]
+    assert ids == ["geoboundaries", "naturalearth", "wkls", "osm", "cgaz"]
     assert registry.schema_version == "1.0"
 
 
@@ -28,6 +28,7 @@ def test_active_sources():
         "naturalearth",
         "wkls",
         "osm",
+        "cgaz",
     ]
     assert find_source(load_registry(), "missing") is None
 
@@ -40,3 +41,11 @@ def test_optional_sources_registered():
     assert wkls.notes and "overture" in wkls.notes
     assert osm is not None and "ODbL" in (osm.license or "")
     assert osm.notes and "centroid" in osm.notes
+
+
+def test_cgaz_registry_warns_about_composite_license():
+    cgaz = find_source(load_registry(), "cgaz")
+    assert cgaz is not None
+    assert cgaz.levels == ["ADM0", "ADM1", "ADM2"]
+    assert "并集" in (cgaz.license or "")
+    assert cgaz.notes and "异步" in cgaz.notes
