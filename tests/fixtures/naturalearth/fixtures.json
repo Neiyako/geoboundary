@@ -1,0 +1,28 @@
+[
+  {
+    "fixture": "SEN_ADM0",
+    "level": "ADM0",
+    "scale": "110m",
+    "feature_count": 1,
+    "source_url": "https://naciscdn.org/naturalearth/5.1.2/110m/cultural/ne_110m_admin_0_countries.zip",
+    "source_sha256": "0f243aeac8ac6cf26f0417285b0bd33ac47f1b5bdb719fd3e0df37d03ea37110",
+    "source_size_bytes": 214976,
+    "zip_sha256": "ce35d46de3330a707dce67508cab7411df65bf5adfa6ad4974e8660ac35e0c9e",
+    "license": "Public Domain",
+    "attribution": "Made with Natural Earth. Free vector and raster map data @ naturalearthdata.com.",
+    "retrieved_at": "2026-12-04"
+  },
+  {
+    "fixture": "SEN_ADM1",
+    "level": "ADM1",
+    "scale": "10m",
+    "feature_count": 14,
+    "source_url": "https://naciscdn.org/naturalearth/5.1.2/10m/cultural/ne_10m_admin_1_states_provinces.zip",
+    "source_sha256": "efc59726337323058f9446210adc96673179cd344e053666ee3d28cb58ba2b05",
+    "source_size_bytes": 14909524,
+    "zip_sha256": "b46f69f6234ab19c19bd371f138435f0d288f88a61939e1ca96afb6ee1ced783",
+    "license": "Public Domain",
+    "attribution": "Made with Natural Earth. Free vector and raster map data @ naturalearthdata.com.",
+    "retrieved_at": "2026-12-04"
+  }
+]

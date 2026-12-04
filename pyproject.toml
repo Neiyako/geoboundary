@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "geoboundary"
-version = "0.1.0"
+version = "0.2.0"
 description = "Agent-facing boundary data composition layer with provenance, license evidence, and quality reports."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -44,6 +44,9 @@ allow-direct-references = true
 [tool.pytest.ini_options]
 addopts = "--strict-config --strict-markers"
 testpaths = ["tests"]
+markers = [
+    "live: 需要真实网络的验收测试；设置 GEOBOUNDARY_LIVE=1 才运行",
+]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 

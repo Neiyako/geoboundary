@@ -42,7 +42,9 @@ class Cache:
         client: httpx.Client,
         max_bytes: int = DEFAULT_MAX_DOWNLOAD_BYTES,
         refresh: bool = False,
+        expected_sha256: str | None = None,
     ) -> CacheEntry:
+        expected = expected_sha256.strip().lower() if expected_sha256 else None
         entry_dir = self.root / self._key(url)
         meta_path = entry_dir / "meta.json"
         if not refresh and meta_path.exists():
@@ -50,19 +52,25 @@ class Cache:
             cached_path = self.root / meta["sha256"]
             if cached_path.exists():
                 actual = _sha256_file(cached_path)
-                if actual == meta["sha256"]:
+                if actual == meta["sha256"] and (expected is None or actual == expected):
                     return CacheEntry(
                         path=cached_path,
                         sha256=actual,
                         url=url,
                         from_cache=True,
                     )
-            # 缓存损坏：移除元数据后重新获取
+            # 缓存损坏或与固定哈希不一致：移除元数据后重新获取
             meta_path.unlink(missing_ok=True)
 
         entry_dir.mkdir(parents=True, exist_ok=True)
         tmp_path = entry_dir / "download.tmp"
-        result = download(url, tmp_path, client=client, max_bytes=max_bytes)
+        result = download(
+            url,
+            tmp_path,
+            client=client,
+            max_bytes=max_bytes,
+            expected_sha256=expected,
+        )
         final_path = self.root / result.sha256
         os.replace(tmp_path, final_path)
         meta = {

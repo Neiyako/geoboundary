@@ -9,24 +9,30 @@ from geoboundary.models import (
     BoundaryRecord,
     BoundarySource,
     DatasetManifest,
+    ExportResult,
     FetchProvenance,
     FetchResult,
     LicenseEvidence,
+    LicenseSummary,
     QualityReport,
     RegionCandidate,
     ResolveResult,
+    SourceRegistry,
 )
 
 SCHEMAS = {
     "boundary_source": BoundarySource,
+    "source_registry": SourceRegistry,
     "region_candidate": RegionCandidate,
     "resolve_result": ResolveResult,
     "license_evidence": LicenseEvidence,
+    "license_summary": LicenseSummary,
     "fetch_provenance": FetchProvenance,
     "boundary_record": BoundaryRecord,
     "quality_report": QualityReport,
     "dataset_manifest": DatasetManifest,
     "fetch_result": FetchResult,
+    "export_result": ExportResult,
 }
 
 

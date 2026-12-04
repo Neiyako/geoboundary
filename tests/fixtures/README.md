@@ -21,3 +21,17 @@
 - geoBoundaries：<https://www.geoboundaries.org/>（CC BY 4.0 / 逐条许可）。
 - 每个 fixture 的许可与 `licenseSource` 见对应 `metadata.json` 及 `fixtures.json`。
 - 测试只读取这些文件，不再分发或修改原始数据。
+
+# Natural Earth fixture
+
+`naturalearth/` 为 Natural Earth v5.1.2 的 SEN 子集，用于离线测试哈希校验、ISO 过滤、AOI 裁剪与导出。数据为 Public Domain；fixture 只保留测试所需字段。
+
+| fixture | 层级 | 比例尺 | 要素数 | 源文件 SHA-256 |
+|---|---|---:|---:|---|
+| `SEN_ADM0.zip` | ADM0 | 110m | 1 | `0f243aeac8ac6cf26f0417285b0bd33ac47f1b5bdb719fd3e0df37d03ea37110` |
+| `SEN_ADM1.zip` | ADM1 | 10m | 14 | `efc59726337323058f9446210adc96673179cd344e053666ee3d28cb58ba2b05` |
+
+- 源：`https://naciscdn.org/naturalearth/5.1.2/{scale}/cultural/`
+- `fixtures.json` 记录源 URL、源文件哈希、派生 zip 哈希与要素数。
+- 归属：Made with Natural Earth. Free vector and raster map data @ naturalearthdata.com.
+- 派生 zip 仅含 `.shp/.shx/.dbf/.prj/.cpg`，不随发行包分发。

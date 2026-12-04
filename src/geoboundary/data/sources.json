@@ -1,0 +1,35 @@
+{
+  "schema_version": "1.0",
+  "sources": [
+    {
+      "id": "geoboundaries",
+      "name": "geoBoundaries",
+      "provider": "William & Mary geoLab",
+      "coverage": "全球行政边界；逐条记录覆盖范围不同",
+      "levels": ["ADM0", "ADM1", "ADM2", "ADM3", "ADM4", "ADM5"],
+      "variants": ["simplified", "full"],
+      "endpoint": "https://www.geoboundaries.org",
+      "license": "逐条记录；gbOpen 为 CC BY 4.0 / ODbL（catalog 实测 24 种许可字符串）",
+      "attribution": "geoBoundaries (https://www.geoboundaries.org/)",
+      "authority": "逐条记录的上游来源；学术/人道主义汇编",
+      "freshness": "catalog version + snapshotId",
+      "status": "active",
+      "notes": "逐条读取 boundaryLicense/licenseSource/licenseDetail；未知许可必须阻断。"
+    },
+    {
+      "id": "naturalearth",
+      "name": "Natural Earth",
+      "provider": "Natural Earth (naciscdn.org)",
+      "coverage": "全球文化矢量；ADM0 覆盖 10m/50m/110m，ADM1 10m 覆盖 251 个国家和地区（50m/110m 仅部分国家）",
+      "levels": ["ADM0", "ADM1"],
+      "variants": ["10m", "50m", "110m"],
+      "endpoint": "https://naciscdn.org/naturalearth/5.1.2/",
+      "license": "Public Domain",
+      "attribution": "Made with Natural Earth. Free vector and raster map data @ naturalearthdata.com.",
+      "authority": "Natural Earth 编辑汇编（Tom Patterson / Nathaniel Vaughn Kelso）；非官方行政边界",
+      "freshness": "Natural Earth v5.1.2（hash-pinned static files）",
+      "status": "active",
+      "notes": "AOI 裁剪需显式传 bbox；Natural Earth 不发布 admUnitCount，不能据此断言完整性。"
+    }
+  ]
+}

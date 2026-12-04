@@ -23,6 +23,7 @@ from ..errors import (
     SourceError,
     ValidationInputError,
 )
+from ..licensing import license_flags
 from ..models import (
     BoundaryRecord,
     DatasetLayer,
@@ -156,60 +157,8 @@ def license_from_metadata(
         source_url=source_url,
         verified_at=utc_now(),
         evidence=evidence,
-        **_license_flags(name),
+        **license_flags(name),
     )
-
-
-def _license_flags(name: str | None) -> dict[str, bool | None]:
-    if name is None:
-        return {
-            "commercial_use": None,
-            "redistribution_allowed": None,
-            "share_alike": None,
-            "must_indicate_changes": None,
-            "special_use": None,
-        }
-    normalized = name.casefold()
-    if "open database license" in normalized or "odbl" in normalized:
-        return {
-            "commercial_use": True,
-            "redistribution_allowed": True,
-            "share_alike": True,
-            "must_indicate_changes": True,
-            "special_use": True,
-        }
-    if normalized.startswith("public domain") or "cc0" in normalized:
-        return {
-            "commercial_use": True,
-            "redistribution_allowed": True,
-            "share_alike": False,
-            "must_indicate_changes": False,
-            "special_use": False,
-        }
-    if "attribution-sharealike" in normalized or "by-sa" in normalized:
-        return {
-            "commercial_use": True,
-            "redistribution_allowed": True,
-            "share_alike": True,
-            "must_indicate_changes": True,
-            "special_use": False,
-        }
-    if "creative commons attribution" in normalized or "cc by" in normalized:
-        return {
-            "commercial_use": True,
-            "redistribution_allowed": True,
-            "share_alike": False,
-            "must_indicate_changes": True,
-            "special_use": False,
-        }
-    # 非标准许可：不做推断，保持 None，等待人工复核。
-    return {
-        "commercial_use": None,
-        "redistribution_allowed": None,
-        "share_alike": None,
-        "must_indicate_changes": None,
-        "special_use": None,
-    }
 
 
 def _text(value: Any) -> str | None:
@@ -408,7 +357,7 @@ class GeoBoundariesSource:
             )
         elif license_evidence.commercial_use is None:
             warnings.append(
-                f"许可 {license_evidence.name!r} 未在 M0 标准映射中验证；"
+                f"许可 {license_evidence.name!r} 未在标准映射中验证；"
                 "输出前需人工复核原文"
             )
 

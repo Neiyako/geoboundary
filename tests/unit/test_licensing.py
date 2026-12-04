@@ -1,0 +1,97 @@
+from __future__ import annotations
+
+import pytest
+
+from geoboundary.errors import LicenseBlockedError
+from geoboundary.licensing import (
+    ensure_exportable,
+    license_flags,
+    license_is_unknown,
+    summarize_licenses,
+)
+from geoboundary.models import LicenseEvidence
+
+
+def _evidence(name: str, *, attribution: str | None = None) -> LicenseEvidence:
+    return LicenseEvidence(
+        name=name,
+        attribution=attribution,
+        **license_flags(name),
+    )
+
+
+def test_cc_by_summary():
+    summary = summarize_licenses(
+        [_evidence("Creative Commons Attribution 3.0 IGO", attribution="Government")]
+    )
+    assert summary.blocked is False
+    assert summary.obligations.share_alike is False
+    assert summary.obligations.must_indicate_changes is True
+    assert summary.obligations.commercial_use is True
+    assert summary.obligations.redistribution_allowed is True
+    assert summary.obligations.attribution == ["Government"]
+    assert summary.unknown == []
+
+
+def test_odbl_share_alike_warning():
+    summary = summarize_licenses([_evidence("ODbL 1.0")])
+    assert summary.obligations.share_alike is True
+    assert any("share-alike" in warning for warning in summary.warnings)
+    assert any("ODbL" in warning for warning in summary.warnings)
+
+
+def test_unknown_license_blocks_by_default():
+    summary = summarize_licenses([_evidence("Mystery License 9.9")])
+    assert summary.blocked is True
+    assert summary.unknown
+    with pytest.raises(LicenseBlockedError):
+        ensure_exportable(summary)
+
+
+def test_na_license_is_unknown():
+    evidence = LicenseEvidence(name="NA")
+    assert license_is_unknown(evidence) is not None
+    summary = summarize_licenses([evidence])
+    assert summary.blocked is True
+
+
+def test_unknown_can_be_confirmed():
+    summary = summarize_licenses(
+        [_evidence("Mystery License 9.9")], allow_unknown=True
+    )
+    assert summary.blocked is False
+    assert summary.unknown
+
+
+def test_redistribution_forbidden_blocks_even_when_confirmed():
+    evidence = LicenseEvidence(
+        name="All Rights Reserved",
+        redistribution_allowed=False,
+        commercial_use=False,
+        share_alike=None,
+    )
+    summary = summarize_licenses([evidence], allow_unknown=True)
+    assert summary.blocked is True
+    assert any("不允许再分发" in reason for reason in summary.block_reasons)
+
+
+def test_missing_license_evidence_blocks():
+    summary = summarize_licenses([])
+    assert summary.blocked is True
+    assert any("没有许可证据" in reason for reason in summary.block_reasons)
+
+
+def test_mixed_licenses_union_obligations():
+    summary = summarize_licenses(
+        [
+            _evidence("Creative Commons Attribution 4.0", attribution="geoBoundaries"),
+            _evidence("ODbL 1.0", attribution="OpenStreetMap contributors"),
+        ]
+    )
+    assert summary.obligations.share_alike is True
+    assert summary.obligations.attribution == [
+        "geoBoundaries",
+        "OpenStreetMap contributors",
+    ]
+    assert any("2 种不同许可" in warning for warning in summary.warnings)
+    assert summary.blocked is False

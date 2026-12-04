@@ -1,4 +1,4 @@
-"""MCP server：resolve_region、fetch_boundary、validate_boundary + sources resource。"""
+"""MCP server：resolve_region、fetch_boundary、validate_boundary、export_boundary。"""
 
 from __future__ import annotations
 
@@ -10,45 +10,55 @@ from mcp.server.mcpserver import MCPServer
 
 from . import __version__
 from .errors import GeoBoundaryError, ValidationInputError
-from .models import BoundarySource
+from .export import export_boundary as _export_boundary
+from .models import SourceRegistry
 from .quality import validate_dataset
+from .registry import find_source, load_registry
 from .resolve import resolve_region as _resolve_region
 from .sources.geoboundaries import (
     GeoBoundariesSource,
     normalize_adm,
     normalize_iso3,
 )
-
-SOURCE_REGISTRY = [
-    BoundarySource(
-        id="geoboundaries",
-        name="geoBoundaries",
-        provider="William & Mary geoLab",
-        coverage="全球行政边界；逐条记录覆盖范围不同",
-        levels=["ADM0", "ADM1", "ADM2", "ADM3", "ADM4", "ADM5"],
-        variants=["simplified", "full"],
-        endpoint="https://www.geoboundaries.org",
-        license=(
-            "逐条记录；gbOpen 为 CC BY 4.0 / ODbL"
-            "（catalog 实测 24 种许可字符串）"
-        ),
-        attribution="geoBoundaries (https://www.geoboundaries.org/)",
-        authority="逐条记录的上游来源；学术/人道主义汇编",
-        freshness="catalog version + snapshotId",
-        status="active",
-        notes="M0 唯一数据源；Natural Earth 计划在 M1 加入。",
-    )
-]
+from .sources.naturalearth import NaturalEarthSource
 
 
-def build_server(*, source: GeoBoundariesSource | None = None) -> MCPServer:
-    gb = source or GeoBoundariesSource()
+def build_server(
+    *,
+    source: GeoBoundariesSource | None = None,
+    naturalearth: NaturalEarthSource | None = None,
+    registry: SourceRegistry | None = None,
+) -> MCPServer:
+    active_registry = registry or load_registry()
+    adapters: dict[str, Any] = {}
+    if source is not None:
+        adapters["geoboundaries"] = source
+    if naturalearth is not None:
+        adapters["naturalearth"] = naturalearth
+
+    def adapter_for(source_id: str) -> Any:
+        if source_id not in adapters:
+            if source_id == "geoboundaries":
+                adapters[source_id] = GeoBoundariesSource()
+            elif source_id == "naturalearth":
+                adapters[source_id] = NaturalEarthSource()
+            else:
+                raise ValidationInputError(
+                    f"未知数据源 {source_id!r}",
+                    suggestions=[
+                        "可选："
+                        + ", ".join(item.id for item in active_registry.sources)
+                    ],
+                )
+        return adapters[source_id]
+
     server = MCPServer(
         name="geoboundary",
         version=__version__,
         instructions=(
-            "边界数据组合层。先 resolve_region 确认区域，再 fetch_boundary 获取，"
-            "最后 validate_boundary 验收。许可未知或 not_run 不得视为允许/通过。"
+            "边界数据组合层。先 resolve_region 确认区域，再 fetch_boundary "
+            "选择来源获取，用 validate_boundary 验收，最后 export_boundary 导出。"
+            "许可未知或 not_run 不得视为允许/通过。"
         ),
     )
 
@@ -60,9 +70,10 @@ def build_server(*, source: GeoBoundariesSource | None = None) -> MCPServer:
     ) -> dict[str, Any]:
         """用 ISO3 或国家名解析区域；歧义时返回候选，不静默选择。"""
         try:
+            source_adapter = adapter_for("geoboundaries")
             result = _resolve_region(
                 query,
-                catalog=gb.catalog(),
+                catalog=source_adapter.catalog(),
                 level_hint=level_hint,
                 country_hint=country_hint,
             )
@@ -75,17 +86,54 @@ def build_server(*, source: GeoBoundariesSource | None = None) -> MCPServer:
         region_ref: str,
         level: str = "ADM1",
         variant: str = "simplified",
+        source: str = "geoboundaries",
+        scale: str = "10m",
+        bbox: list[float] | None = None,
         output_dir: str | None = None,
     ) -> dict[str, Any]:
-        """获取边界；校验 SHA-256 与要素数，返回 dataset 路径与许可证据。"""
+        """获取边界并校验来源哈希；variant 用于 geoBoundaries，scale/bbox 用于 Natural Earth。"""
         try:
+            entry = find_source(active_registry, source)
+            if entry is None:
+                raise ValidationInputError(
+                    f"未知数据源 {source!r}",
+                    suggestions=[
+                        "可选："
+                        + ", ".join(item.id for item in active_registry.sources)
+                    ],
+                )
+            if entry.status != "active":
+                raise ValidationInputError(
+                    f"数据源 {source!r} 当前状态为 {entry.status!r}，不可用于获取",
+                )
             iso3, adm = _parse_region_ref(region_ref, level)
-            result = gb.fetch(
-                iso3,
-                adm,
-                variant=variant,
-                output_dir=Path(output_dir).expanduser() if output_dir else None,
+            adapter = adapter_for(source)
+            destination = (
+                Path(output_dir).expanduser() if output_dir else None
             )
+            if source == "naturalearth":
+                if variant != "simplified":
+                    raise ValidationInputError(
+                        "Natural Earth 不使用 variant；请改用 scale=10m/50m/110m",
+                    )
+                result = adapter.fetch(
+                    iso3,
+                    adm,
+                    scale=scale,
+                    bbox=bbox,
+                    output_dir=destination,
+                )
+            else:
+                if bbox is not None:
+                    raise ValidationInputError(
+                        "geoBoundaries 不支持 bbox 裁剪；请改用 source='naturalearth'",
+                    )
+                result = adapter.fetch(
+                    iso3,
+                    adm,
+                    variant=variant,
+                    output_dir=destination,
+                )
         except GeoBoundaryError as exc:
             return _error_payload(exc)
         return {"status": "ok", **result.model_dump(mode="json")}
@@ -102,6 +150,35 @@ def build_server(*, source: GeoBoundariesSource | None = None) -> MCPServer:
             return _error_payload(exc)
         return {"status": "ok", "report": report.model_dump(mode="json")}
 
+    @server.tool()
+    def export_boundary(
+        output_path: str,
+        dataset_path: str | None = None,
+        dataset_paths: list[str] | None = None,
+        output_format: str = "gpkg",
+        layer: str | None = None,
+        target_crs: str | None = None,
+        confirm_unknown_license: bool = False,
+        overwrite: bool = False,
+    ) -> dict[str, Any]:
+        """导出 GPKG/GeoParquet/GeoJSON；许可未知或被禁止时阻断，除非显式确认。"""
+        try:
+            paths: list[str] = list(dataset_paths or [])
+            if dataset_path:
+                paths.insert(0, dataset_path)
+            result = _export_boundary(
+                paths,
+                output_path,
+                output_format=output_format,
+                layer=layer,
+                target_crs=target_crs,
+                confirm_unknown_license=confirm_unknown_license,
+                overwrite=overwrite,
+            )
+        except GeoBoundaryError as exc:
+            return _error_payload(exc)
+        return {"status": "ok", **result.model_dump(mode="json")}
+
     @server.resource(
         "geoboundary://sources",
         name="boundary_sources",
@@ -109,9 +186,9 @@ def build_server(*, source: GeoBoundariesSource | None = None) -> MCPServer:
         mime_type="application/json",
     )
     def boundary_sources() -> str:
-        """返回数据源注册表（M0 仅 geoBoundaries）。"""
+        """返回数据集级 source registry（geoBoundaries / Natural Earth）。"""
         return json.dumps(
-            [item.model_dump(mode="json") for item in SOURCE_REGISTRY],
+            active_registry.model_dump(mode="json"),
             ensure_ascii=False,
             indent=2,
         )

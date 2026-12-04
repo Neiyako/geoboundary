@@ -9,8 +9,10 @@ import pytest
 
 from geoboundary.cache import Cache
 from geoboundary.sources.geoboundaries import CATALOG_URL, GeoBoundariesSource
+from geoboundary.sources.naturalearth import NaturalEarthFile, NaturalEarthSource
 
 FIXTURES = Path(__file__).parent / "fixtures" / "geoboundaries"
+NE_FIXTURES = Path(__file__).parent / "fixtures" / "naturalearth"
 
 
 @pytest.fixture
@@ -85,6 +87,51 @@ def source_factory(tmp_path, catalog_bytes):
             client=client,
             cache=cache,
             dataset_root=tmp_path / "datasets",
+        )
+
+    return build
+
+
+@pytest.fixture
+def ne_records() -> list[dict]:
+    return json.loads((NE_FIXTURES / "fixtures.json").read_text(encoding="utf-8"))
+
+
+@pytest.fixture
+def ne_source_factory(tmp_path, ne_records):
+    def build(*, wrong_sha: bool = False) -> NaturalEarthSource:
+        cache = Cache(tmp_path / "ne-cache")
+        files: dict[tuple[str, str], NaturalEarthFile] = {}
+        payloads: dict[str, bytes] = {}
+        for record in ne_records:
+            data = (NE_FIXTURES / f"{record['fixture']}.zip").read_bytes()
+            url = f"https://example.test/{record['fixture']}.zip"
+            payloads[url] = data
+            sha256 = record["zip_sha256"]
+            if wrong_sha and record["level"] == "ADM1":
+                sha256 = "0" * 64
+            files[(record["level"], record["scale"])] = NaturalEarthFile(
+                level=record["level"],
+                scale=record["scale"],
+                url=url,
+                sha256=sha256,
+                size_bytes=len(data),
+            )
+            if not wrong_sha:
+                cache.put_bytes(url, data)
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            data = payloads.get(str(request.url))
+            if data is None:
+                return httpx.Response(404)
+            return httpx.Response(200, content=data)
+
+        client = httpx.Client(transport=httpx.MockTransport(handler))
+        return NaturalEarthSource(
+            client=client,
+            cache=cache,
+            dataset_root=tmp_path / "ne-datasets",
+            files=files,
         )
 
     return build

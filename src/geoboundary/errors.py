@@ -60,3 +60,13 @@ class FeatureCountMismatchError(GeoBoundaryError):
 class ValidationInputError(GeoBoundaryError):
     def __init__(self, message: str, **kwargs: Any) -> None:
         super().__init__(code="invalid_input", message=message, **kwargs)
+
+
+class LicenseBlockedError(GeoBoundaryError):
+    def __init__(self, message: str, **kwargs: Any) -> None:
+        super().__init__(code="license_blocked", message=message, **kwargs)
+
+
+class ExportError(GeoBoundaryError):
+    def __init__(self, message: str, *, code: str = "export_error", **kwargs: Any) -> None:
+        super().__init__(code=code, message=message, **kwargs)

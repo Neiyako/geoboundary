@@ -1,0 +1,335 @@
+{
+  "$defs": {
+    "ExportLayer": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "source_dataset": {
+          "title": "Source Dataset",
+          "type": "string"
+        },
+        "feature_count": {
+          "title": "Feature Count",
+          "type": "integer"
+        },
+        "crs": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Crs"
+        }
+      },
+      "required": [
+        "name",
+        "source_dataset",
+        "feature_count"
+      ],
+      "title": "ExportLayer",
+      "type": "object"
+    },
+    "LicenseEvidence": {
+      "additionalProperties": false,
+      "description": "逐条边界许可证据；未知值保持 None，绝不默认“允许”。",
+      "properties": {
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        },
+        "attribution": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Attribution"
+        },
+        "commercial_use": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Commercial Use"
+        },
+        "redistribution_allowed": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Redistribution Allowed"
+        },
+        "share_alike": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Share Alike"
+        },
+        "must_indicate_changes": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Must Indicate Changes"
+        },
+        "special_use": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Special Use"
+        },
+        "source_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Url"
+        },
+        "verified_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Verified At"
+        },
+        "evidence": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence",
+          "type": "array"
+        }
+      },
+      "title": "LicenseEvidence",
+      "type": "object"
+    },
+    "LicenseObligations": {
+      "additionalProperties": false,
+      "description": "复合输出的许可义务并集；未知值保持 None，不推断允许。",
+      "properties": {
+        "attribution": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Attribution",
+          "type": "array"
+        },
+        "share_alike": {
+          "default": false,
+          "title": "Share Alike",
+          "type": "boolean"
+        },
+        "must_indicate_changes": {
+          "default": false,
+          "title": "Must Indicate Changes",
+          "type": "boolean"
+        },
+        "commercial_use": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Commercial Use"
+        },
+        "redistribution_allowed": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Redistribution Allowed"
+        }
+      },
+      "title": "LicenseObligations",
+      "type": "object"
+    },
+    "LicenseSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "licenses": {
+          "items": {
+            "$ref": "#/$defs/LicenseEvidence"
+          },
+          "title": "Licenses",
+          "type": "array"
+        },
+        "obligations": {
+          "$ref": "#/$defs/LicenseObligations"
+        },
+        "unknown": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Unknown",
+          "type": "array"
+        },
+        "blocked": {
+          "default": false,
+          "title": "Blocked",
+          "type": "boolean"
+        },
+        "block_reasons": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Block Reasons",
+          "type": "array"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Warnings",
+          "type": "array"
+        }
+      },
+      "required": [
+        "licenses",
+        "obligations"
+      ],
+      "title": "LicenseSummary",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "output_path": {
+      "title": "Output Path",
+      "type": "string"
+    },
+    "format": {
+      "title": "Format",
+      "type": "string"
+    },
+    "layers": {
+      "items": {
+        "$ref": "#/$defs/ExportLayer"
+      },
+      "title": "Layers",
+      "type": "array"
+    },
+    "feature_count": {
+      "title": "Feature Count",
+      "type": "integer"
+    },
+    "crs": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Crs"
+    },
+    "license_summary": {
+      "$ref": "#/$defs/LicenseSummary"
+    },
+    "license_summary_path": {
+      "title": "License Summary Path",
+      "type": "string"
+    },
+    "warnings": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
+    },
+    "verified": {
+      "default": false,
+      "title": "Verified",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "output_path",
+    "format",
+    "layers",
+    "feature_count",
+    "license_summary",
+    "license_summary_path"
+  ],
+  "title": "ExportResult",
+  "type": "object"
+}

@@ -69,6 +69,11 @@ class BoundarySource(GeoModel):
     notes: str | None = None
 
 
+class SourceRegistry(GeoModel):
+    schema_version: str = "1.0"
+    sources: list[BoundarySource]
+
+
 class RegionCandidate(GeoModel):
     name: str
     level: str | None = None
@@ -187,21 +192,64 @@ class FetchResult(GeoModel):
     warnings: list[str] = Field(default_factory=list)
 
 
+class LicenseObligations(GeoModel):
+    """复合输出的许可义务并集；未知值保持 None，不推断允许。"""
+
+    attribution: list[str] = Field(default_factory=list)
+    share_alike: bool = False
+    must_indicate_changes: bool = False
+    commercial_use: bool | None = None
+    redistribution_allowed: bool | None = None
+
+
+class LicenseSummary(GeoModel):
+    licenses: list[LicenseEvidence]
+    obligations: LicenseObligations
+    unknown: list[str] = Field(default_factory=list)
+    blocked: bool = False
+    block_reasons: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+
+
+class ExportLayer(GeoModel):
+    name: str
+    source_dataset: str
+    feature_count: int
+    crs: str | None = None
+
+
+class ExportResult(GeoModel):
+    output_path: str
+    format: str
+    layers: list[ExportLayer]
+    feature_count: int
+    crs: str | None = None
+    license_summary: LicenseSummary
+    license_summary_path: str
+    warnings: list[str] = Field(default_factory=list)
+    verified: bool = False
+
+
 __all__ = [
     "BoundaryRecord",
     "BoundarySource",
     "CheckStatus",
     "DatasetLayer",
     "DatasetManifest",
+    "ExportLayer",
+    "ExportResult",
     "FetchProvenance",
     "FetchResult",
     "GeoModel",
     "LicenseEvidence",
+    "LicenseObligations",
+    "LicenseSummary",
     "QualityCheck",
     "QualityReport",
     "RegionCandidate",
     "ResolveResult",
     "ResolveStatus",
+    "SourceRegistry",
     "Verdict",
     "derive_verdict",
     "summarize_checks",

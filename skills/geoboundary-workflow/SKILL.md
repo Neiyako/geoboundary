@@ -1,6 +1,6 @@
 ---
 name: geoboundary-workflow
-description: 当用户需要行政边界数据（国家/省/市）、边界来源与许可证据、或边界质量验收时使用；按 resolve → confirm → fetch → validate 顺序调用 GeoBoundary MCP 工具，歧义必须让用户确认，许可未知不得默认允许。
+description: 当用户需要行政边界数据（国家/省/市）、边界来源与许可证据、或边界质量验收时使用；按 resolve → confirm → fetch → validate → export 顺序调用 GeoBoundary MCP 工具，歧义必须让用户确认，许可未知不得默认允许。
 ---
 
 # GeoBoundary 工作流
@@ -22,8 +22,9 @@ description: 当用户需要行政边界数据（国家/省/市）、边界来�
 | 工具 | 用途 |
 |---|---|
 | `resolve_region` | 国家 ISO3/名称 → `resolved / ambiguous / not_found` |
-| `fetch_boundary` | 下载边界，校验 SHA-256 与 `admUnitCount`，返回 dataset 路径与许可证据 |
+| `fetch_boundary` | 下载边界，校验哈希与 `admUnitCount`，返回 dataset 路径与许可证据；`source` 选 geoBoundaries/Natural Earth |
 | `validate_boundary` | 读取本地文件，返回带证据的质量报告 |
+| `export_boundary` | 许可门禁通过后导出 GPKG/GeoParquet/GeoJSON，写 license summary sidecar |
 | `geoboundary://sources` resource | 数据源注册表与许可/归属摘要 |
 
 ## 工作流
@@ -31,10 +32,11 @@ description: 当用户需要行政边界数据（国家/省/市）、边界来�
 1. **理解需求**：确认国家/层级（ADM0–ADM5）、用途（科研/商用/再分发）、输出格式与 CRS。
 2. **解析区域**：调用 `resolve_region`。若状态是 `ambiguous`，把候选（名称、ISO3、可用层级）列给用户并等待确认；不得自行选一个。
 3. **检查可用性**：确认候选的 `definition_note` 中是否有所需层级；没有就说明缺失，不要伪造。
-4. **选源**：M0 只有 geoBoundaries。读取每个候选的逐条许可；若 `commercial_use` / `redistribution_allowed` 为 `null`，明确说“许可未验证”，不要推断允许。
-5. **获取**：调用 `fetch_boundary`。记录返回的 `dataset_path`、`manifest_path`、`feature_count`、`sha256`、`snapshot_id` 与 warnings。
+4. **选源**：读取 `geoboundary://sources`。ADM2–ADM5 用 geoBoundaries；ADM0/ADM1 可在 geoBoundaries 与 Natural Earth 间按覆盖、许可、时效选择（细则见 `source-selection` Skill）。读取逐条许可；若 `commercial_use` / `redistribution_allowed` 为 `null`，明确说“许可未验证”，不要推断允许。
+5. **获取**：调用 `fetch_boundary`，用 `source` 选择来源；Natural Earth 可传 `scale=10m/50m/110m` 与 `bbox`。记录返回的 `dataset_path`、`manifest_path`、`feature_count`、`sha256`、`snapshot_id` 与 warnings。
 6. **验收**：调用 `validate_boundary`。报告 `verdict` 与每项 `fail`/`warn` 的证据；`not_run` 不得说成通过。几何有效 ≠ 地理正确。
-7. **交付**：给出 dataset 路径、要素数、bbox、来源、许可与归属文本；如用户要发布，提醒保留 attribution 与许可链接。
+7. **导出**：只有用户需要文件时调用 `export_boundary`。默认 GPKG；许可未知会被阻断，除非用户明确确认；混合许可时报告义务并集与 share-alike。
+8. **交付**：给出 dataset 路径、要素数、bbox、来源、许可与归属文本；如用户要发布，提醒保留 attribution、许可链接与 `*.license.json`。
 
 ## 硬规则
 
@@ -48,10 +50,11 @@ description: 当用户需要行政边界数据（国家/省/市）、边界来�
 ## 输出模板
 
 ```
-数据源：geoBoundaries（snapshot …）
+数据源：geoBoundaries（snapshot …）/ Natural Earth v5.1.2（sha256 …）
 区域：SEN ADM1（14 个单元）
 文件：<dataset_path>
 SHA-256：…
 许可：CC BY 3.0 IGO；署名：geoBoundaries + 上游来源
 质量：passed_with_warnings / failed / insufficient_evidence；证据：…
+导出：<output_path>；许可摘要：<output_path>.license.json
 ```

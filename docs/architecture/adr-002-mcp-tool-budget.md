@@ -34,3 +34,12 @@ gisMcp 把库 API 平铺成 98 个工具，agent 难以选择，schema 未类型
 - 工具数量受控，策略留在 Skills；新增工具需要 ADR 或明确里程碑。
 - 结构化错误让 agent 可恢复；但工具内部异常仍需测试覆盖，避免只在 happy path 上工作。
 - M0 不实现异步 job；大文件在 M4 之前会被同步超时/大小上限拦截，这是有意的范围限制。
+
+## M1 实现状态（2026-12-04）
+
+- `fetch_boundary` 增加 `source` 参数，分发到 geoBoundaries 或 Natural Earth；`variant` 仅用于前者，`scale`/`bbox` 仅用于后者。
+- `export_boundary` 已实现：GeoPackage（默认，多数据集多图层）、GeoParquet、GeoJSON；导出前校验 manifest 与文件 SHA-256。
+- 许可未知/`NA`/非标准：默认阻断并返回 `license_blocked`；只有显式 `confirm_unknown_license=true` 才放行，并保留警告。
+- 混合许可：`LicenseSummary` 输出 attribution、share-alike、修改说明的义务并集；ODbL 单独提示。
+- `geoboundary://sources` 返回随包分发的 `data/sources.json`（geoBoundaries、Natural Earth v5.1.2），resource 与 fetch 分发共用同一份注册表。
+- Natural Earth 采用 pooch 风格的固定 SHA-256 注册表，但复用现有 HTTPS/大小上限/安全解压下载路径，不额外引入 pooch 依赖；哈希不匹配即失败，不降级为“下载最新”。

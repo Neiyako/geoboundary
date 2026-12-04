@@ -181,7 +181,7 @@ def test_unknown_license_keeps_flags_none(
     assert result.boundary.license.commercial_use is None
     assert result.boundary.license.redistribution_allowed is None
     assert result.boundary.license.share_alike is None
-    assert any("未在 M0" in warning for warning in result.warnings)
+    assert any("未在标准映射" in warning for warning in result.warnings)
 
 
 def test_second_fetch_hits_download_cache(
