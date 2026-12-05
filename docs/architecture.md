@@ -9,6 +9,7 @@ GeoBoundary 是**面向 agent 的边界数据组合层**，不是 GIS 引擎、�
 - [ADR-003：项目代码与文档采用 MIT 许可证](architecture/adr-003-mit-license.md)
 - [需求与验收记录](requirements.md)
 - [精度与合规确认](precision.md)
+- [2026-12-05 开发日志](worklog.md)
 - [数据源与许可](sources.md)
 - 验收记录：[M1](architecture/m1-verification.md)、[M2](architecture/m2-verification.md)、[M3](architecture/m3-verification.md)、[M4](architecture/m4-verification.md)
 
