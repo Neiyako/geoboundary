@@ -26,12 +26,16 @@ def _load_module(name: str) -> types.ModuleType:
 
 
 def _run(script: str, *args: str) -> subprocess.CompletedProcess[str]:
+    env = os.environ.copy()
+    env.setdefault("PYTHONUTF8", "1")
+    env.setdefault("PYTHONIOENCODING", "utf-8")
     return subprocess.run(
         [sys.executable, str(EXAMPLES / script), *args],
         capture_output=True,
         text=True,
         cwd=ROOT,
         check=False,
+        env=env,
     )
 
 

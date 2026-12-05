@@ -59,10 +59,11 @@ def test_missing_tool_and_parameter_fail(tmp_path: Path, capsys) -> None:
     captured = capsys.readouterr()
 
     assert exit_code == 1
-    assert "skills/broken/SKILL.md:3: missing tool 'missing_tool'" in captured.err
+    errors = captured.err.replace("\\", "/")
+    assert "skills/broken/SKILL.md:3: missing tool 'missing_tool'" in errors
     assert (
         "skills/broken/SKILL.md:4: tool 'fetch_boundary' "
-        "has no parameter 'bogus_param'" in captured.err
+        "has no parameter 'bogus_param'" in errors
     )
 
 
