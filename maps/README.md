@@ -1,13 +1,15 @@
 # 多要素地图
 
-`scripts/render_multielement_maps.py` 绘制江苏省与青藏高原的制图样例，数据只从
-`maps/data/` 读取或下载到该目录，产物写入 `maps/out/`（两者均被 `.gitignore` 忽略）。
+`scripts/render_multielement_maps.py` 绘制江苏省、青藏高原、德国与山东省的制图样例，
+数据只从 `maps/data/` 读取或下载到该目录，产物写入 `maps/out/`（两者均被 `.gitignore` 忽略）。
 
 ## 运行
 
 ```bash
 uv run --with matplotlib python scripts/render_multielement_maps.py
 uv run --with matplotlib python scripts/render_multielement_maps.py --region jiangsu
+uv run --with matplotlib python scripts/render_multielement_maps.py --region germany
+uv run --with matplotlib python scripts/render_multielement_maps.py --region shandong
 uv run --with matplotlib python scripts/render_multielement_maps.py --palette muted
 uv run --with matplotlib python scripts/render_multielement_maps.py \
   --style maps/style.example.json --region jiangsu
@@ -20,6 +22,11 @@ uv run --with matplotlib python scripts/render_multielement_maps.py --region jia
 江苏边界按「`--jiangsu-shp` 本地官方数据 > 天地图（`TIANDITU_TOKEN` 或 `maps/data/tianditu`
 缓存）> Natural Earth 10m > geoBoundaries」顺序选取，实际来源写入
 `maps/out/map_metadata.json` 与图面注记。
+
+德国：国界 `Natural Earth 10m ADM0`，16 州界 `Natural Earth 10m ADM1`（经 `geoboundary`
+获取并校验 SHA-256），州名用 ADM1 的中文名称标注在官方 label point。
+山东：省界 `Natural Earth 10m ADM1`；16 个地级市界取 OpenStreetMap（ODbL，Nominatim），
+缓存于 `maps/data/osm/shandong_prefectures.geojson`，市名与市界一并标注。
 
 ## 制图要素
 
@@ -42,13 +49,13 @@ uv run --with matplotlib python scripts/render_multielement_maps.py --region jia
 | `palette` | 配色预设：`classic` / `muted` / `contrast` |
 | `colors` | 覆盖单个颜色：`terrain`（色带停靠点）、`sea`、`river`、`lake`、`lake_edge`、`coast`、`region`、`admin`、`country`、`province`、`city_fill`、`city_edge`、`mountain`、`text`、`subtitle`、`graticule` |
 | `elements` | 布尔开关，见上方图层清单 |
-| `graticule.jiangsu` / `graticule.tibetan` | 经纬网间隔（度） |
+| `graticule.jiangsu` / `graticule.tibetan` / `graticule.germany` / `graticule.shandong` | 经纬网间隔（度） |
 | `layout.<region>` | `map_height_in`、`left_in`、`rail_in`、`top_in`、`bottom_in`、`inset_width_in`、`legend_height_in`、`inset_extent`、`title`、`subtitle`、`output` |
 | `layers.<region>` | `bbox`、`river_widths`、`lake_min_area_m2`、`scale_km` |
 | `layers.overlays` | 自定义边界叠加，见下 |
 | `labels.<region>` | `cities`、`extra_cities`、`lake_labels`、`province_labels`、`mountain_labels`、`physical`、`water`、`context`、`admin2_label`、`extra` |
 
-区域键为 `jiangsu` 或 `tibetan`。`cities` 形如 `[名称, 经度, 纬度]`，会整体替换默认城市
+区域键为 `jiangsu`、`tibetan`、`germany` 或 `shandong`。`cities` 形如 `[名称, 经度, 纬度]`，会整体替换默认城市
 清单；`extra` 用于追加任意标注：
 
 ```json
@@ -80,7 +87,10 @@ uv run --with matplotlib python scripts/render_multielement_maps.py --region jia
 ## 数据与产物
 
 - 边界：江苏按「本地官方 SHP > 天地图 > Natural Earth 10m > geoBoundaries CHN ADM1/ADM2」
-  顺序选取，青藏高原用 geoBoundaries CHN ADM1；高原范围：Zenodo 6784501（CC BY 4.0）；
-- 水系、城镇、国界：Natural Earth 10m（Public Domain）；
+  顺序选取，青藏高原用 geoBoundaries CHN ADM1；德国国界/16 州界、山东与邻省省界用
+  Natural Earth 10m ADM0/ADM1（经 `geoboundary` 获取并校验 SHA-256）；山东 16 个地级市界用
+  OpenStreetMap（ODbL，Nominatim，缓存于 `maps/data/osm/shandong_prefectures.geojson`）；
+  高原范围：Zenodo 6784501（CC BY 4.0）；
+- 水系、城镇、国界：Natural Earth 10m（Public Domain）；山东主要河流用 OpenStreetMap（ODbL）补齐；
 - 地形：AWS elevation-tiles-prod terrarium（SRTM/ETOPO/NED 衍生）；
 - 输出 PNG 为 220 dpi，`maps/out/map_metadata.json` 记录来源、投影、配色与关闭的图层。

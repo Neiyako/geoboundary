@@ -253,6 +253,60 @@ def test_draw_city_labels_fallback_keeps_every_label(render_module):
     plt.close(fig)
 
 
+def test_draw_water_labels_avoids_city_point(render_module):
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    fig, ax = plt.subplots(figsize=(4, 3))
+    ax.set_xlim(0, 10)
+    ax.set_ylim(0, 10)
+
+    render_module.draw_water_labels(
+        ax,
+        render_module.CRS.from_epsg(4326),
+        [("River", 5.0, 5.0, 0)],
+        {"river": "blue"},
+        avoid_points=[(5.0, 5.0)],
+    )
+
+    text = next(text for text in ax.texts if text.get_text() == "River")
+    renderer = fig.canvas.get_renderer()
+    box = text.get_window_extent(renderer=renderer)
+    x, y = ax.transData.transform((5.0, 5.0))
+    assert not (box.x0 - 2 <= x <= box.x1 + 2 and box.y0 - 2 <= y <= box.y1 + 2)
+    plt.close(fig)
+
+
+def test_draw_water_labels_avoids_existing_text(render_module):
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    fig, ax = plt.subplots(figsize=(4, 3))
+    ax.set_xlim(0, 10)
+    ax.set_ylim(0, 10)
+    ax.text(5.0, 5.0, "City", fontsize=9, ha="center", va="center")
+
+    render_module.draw_water_labels(
+        ax,
+        render_module.CRS.from_epsg(4326),
+        [("River", 5.0, 5.0, 0)],
+        {"river": "blue"},
+    )
+
+    renderer = fig.canvas.get_renderer()
+    boxes = {
+        text.get_text(): text.get_window_extent(renderer=renderer)
+        for text in ax.texts
+        if text.get_text() in {"City", "River"}
+    }
+    assert not boxes["City"].overlaps(boxes["River"])
+    plt.close(fig)
+
+
 def test_osm_ways_to_frame_parses_geometry(render_module):
     payload = {
         "elements": [

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""绘制江苏省与青藏高原的多要素地图。
+"""绘制江苏省、青藏高原、德国与山东省的多要素地图。
 
-要素：地形晕渲与高程分层、行政边界（省/县）、水系（河流/湖泊）、
-城镇体系、青藏高原范围界线。
+要素：地形晕渲与高程分层、行政边界（国界/州界/省界/地级市界）、
+水系（河流/湖泊）、城镇体系、青藏高原范围界线。
 
 数据：
 - 行政边界：优先天地图官方/本地官方 SHP；回退 Natural Earth 10m，
@@ -21,6 +21,8 @@
 用法：
     uv run --with matplotlib python scripts/render_multielement_maps.py
     uv run --with matplotlib python scripts/render_multielement_maps.py --region jiangsu
+    uv run --with matplotlib python scripts/render_multielement_maps.py --region germany
+    uv run --with matplotlib python scripts/render_multielement_maps.py --region shandong
     uv run --with matplotlib python scripts/render_multielement_maps.py --palette muted
     uv run --with matplotlib python scripts/render_multielement_maps.py \
         --style maps/style.example.json --region jiangsu
@@ -36,6 +38,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 import urllib.parse
 import urllib.request
 import zipfile
@@ -55,7 +58,7 @@ from matplotlib.patches import Patch, Rectangle
 from matplotlib.transforms import Bbox
 from pyproj import CRS, Transformer
 from shapely import contains_xy, make_valid
-from shapely.geometry import LineString, Point, box
+from shapely.geometry import LineString, Point, box, shape
 from shapely.ops import nearest_points, unary_union
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -65,6 +68,9 @@ if SRC.is_dir() and str(SRC) not in sys.path:
 DATA = ROOT / "maps" / "data"
 OUT = ROOT / "maps" / "out"
 NE = DATA / "ne"
+NE_ADM1 = DATA / "ne_adm1"
+OSM_SD_PREFECTURES = DATA / "osm" / "shandong_prefectures.geojson"
+OSM_SD_RIVERS = DATA / "osm" / "shandong_rivers.geojson"
 TILE_CACHE = DATA / "dem_tiles"
 
 NE_BASE = "https://naciscdn.org/naturalearth/10m"
@@ -176,6 +182,7 @@ DEFAULT_CONFIG = {
         "water_labels": True,
         "context_labels": True,
         "province_labels": True,
+        "admin_labels": True,
         "mountain_labels": True,
         "region_boundary": True,
         "outside_fade": True,
@@ -188,7 +195,7 @@ DEFAULT_CONFIG = {
         "title": True,
         "source_note": True,
     },
-    "graticule": {"jiangsu": 1.0, "tibetan": 5.0},
+    "graticule": {"jiangsu": 1.0, "tibetan": 5.0, "germany": 2.0, "shandong": 1.0},
     "layout": {
         "jiangsu": {
             "map_height_in": 9.0,
@@ -209,6 +216,34 @@ DEFAULT_CONFIG = {
             "inset_width_in": 1.8,
             "legend_height_in": 1.3,
             "inset_extent": [64.0, 12.0, 141.0, 56.0],
+        },
+        "germany": {
+            "map_height_in": 8.6,
+            "left_in": 0.55,
+            "rail_in": 2.05,
+            "top_in": 1.05,
+            "bottom_in": 0.95,
+            "inset_width_in": 1.9,
+            "legend_height_in": 1.55,
+            "inset_extent": [-12.0, 34.0, 32.0, 61.0],
+            "title": "德国多要素地图",
+            "subtitle": "地形 · 水系 · 行政区划 · 城镇体系   |   "
+                        "Germany, Multi-element Map",
+            "output": "germany_multielement.png",
+        },
+        "shandong": {
+            "map_height_in": 7.8,
+            "left_in": 0.55,
+            "rail_in": 2.05,
+            "top_in": 1.05,
+            "bottom_in": 0.95,
+            "inset_width_in": 1.8,
+            "legend_height_in": 1.6,
+            "inset_extent": [73.0, 17.0, 136.0, 54.0],
+            "title": "山东省多要素地图",
+            "subtitle": "地形 · 水系 · 行政区划 · 城镇体系   |   "
+                        "Shandong Province, Multi-element Map",
+            "output": "shandong_multielement.png",
         },
     },
     "layers": {},
@@ -349,6 +384,133 @@ TP_PROVINCES = {
     "Xinjiang Uyghur Autonomous Region": ("新疆", 80.5, 38.5),
 }
 
+# ---------------------------------------------------------------- 德国 / 山东
+
+DE_CITIES = [
+    ("慕尼黑", 11.5820, 48.1351),
+    ("科隆", 6.9603, 50.9375),
+    ("法兰克福", 8.6821, 50.1109),
+    ("斯图加特", 9.1829, 48.7758),
+    ("杜塞尔多夫", 6.7735, 51.2277),
+    ("莱比锡", 12.3731, 51.3397),
+    ("德累斯顿", 13.7373, 51.0504),
+    ("汉诺威", 9.7320, 52.3759),
+    ("纽伦堡", 11.0770, 49.4521),
+]
+
+DE_PHYSICAL_LABELS = [
+    ("北德平原", 9.60, 53.10, 0, "plain"),
+    ("中德山地", 10.30, 51.10, 0, "mountain"),
+    ("阿尔卑斯山前丘陵", 11.20, 47.90, 0, "plain"),
+    ("巴伐利亚阿尔卑斯", 11.60, 47.52, 0, "mountain"),
+    ("哈茨山", 10.60, 51.75, 0, "mountain"),
+    ("黑森林", 8.15, 48.05, -30, "mountain"),
+    ("厄尔士山脉", 13.00, 50.50, -10, "mountain"),
+    ("莱茵片岩山地", 7.50, 50.30, -20, "mountain"),
+    ("巴伐利亚森林", 13.00, 48.95, -15, "mountain"),
+]
+
+DE_WATER_LABELS = [
+    ("莱茵河", 7.45, 49.60, -70),
+    ("易北河", 11.60, 53.05, 0),
+    ("多瑙河", 12.40, 48.85, -5),
+    ("威悉河", 9.00, 52.65, -20),
+    ("奥得河", 14.60, 52.55, 0),
+    ("美因河", 9.55, 49.95, 0),
+    ("摩泽尔河", 6.90, 49.85, -25),
+]
+
+DE_LAKE_LABELS = {
+    "博登湖": (0, -7),
+    "米里茨湖": (0, 6),
+}
+
+DE_CONTEXT_LABELS = [
+    ("丹麦", 9.25, 55.05, "country"),
+    ("波兰", 14.90, 52.10, "country"),
+    ("捷克", 14.40, 49.70, "country"),
+    ("奥地利", 13.20, 47.55, "country"),
+    ("瑞士", 8.20, 47.15, "country"),
+    ("法国", 6.30, 48.50, "country"),
+    ("卢森堡", 6.10, 49.78, "country"),
+    ("比利时", 5.80, 50.50, "country"),
+    ("荷兰", 5.90, 52.20, "country"),
+    ("北海", 6.20, 54.55, "sea"),
+    ("波罗的海", 12.20, 54.80, "sea"),
+]
+
+SD_CITIES = [
+    ("济南", 117.1205, 36.6512),
+    ("青岛", 120.3826, 36.0671),
+    ("淄博", 118.0548, 36.8131),
+    ("枣庄", 117.3237, 34.8107),
+    ("东营", 118.6747, 37.4340),
+    ("烟台", 121.4479, 37.4638),
+    ("潍坊", 119.1618, 36.7069),
+    ("济宁", 116.5871, 35.4149),
+    ("泰安", 117.0870, 36.2003),
+    ("威海", 122.1204, 37.5131),
+    ("日照", 119.5269, 35.4164),
+    ("临沂", 118.3564, 35.1047),
+    ("德州", 116.3593, 37.4366),
+    ("聊城", 115.9851, 36.4568),
+    ("滨州", 117.9707, 37.3820),
+    ("菏泽", 115.4807, 35.2333),
+]
+
+SD_PHYSICAL_LABELS = [
+    ("鲁西北平原", 116.30, 37.20, 0, "plain"),
+    ("鲁西南平原", 116.00, 35.25, 0, "plain"),
+    ("胶莱平原", 119.75, 36.60, 0, "plain"),
+    ("黄河三角洲", 118.85, 37.75, 0, "plain"),
+    ("鲁中南山地", 117.55, 36.35, 0, "mountain"),
+    ("胶东丘陵", 120.90, 37.15, 0, "mountain"),
+    ("泰山", 117.10, 36.25, 0, "mountain"),
+    ("蒙山", 117.85, 35.55, 0, "mountain"),
+    ("沂山", 118.60, 36.20, 0, "mountain"),
+    ("崂山", 120.62, 36.20, 0, "mountain"),
+    ("昆嵛山", 121.75, 37.30, 0, "mountain"),
+]
+
+SD_WATER_LABELS = [
+    ("黄河", 117.50, 37.15, -10),
+]
+
+SD_LAKE_LABELS = {
+    "微山湖": (0, -7),
+    "东平湖": (8, 4),
+}
+
+SD_CONTEXT_LABELS = [
+    ("河北", 115.90, 37.80, "province"),
+    ("河南", 115.00, 35.30, "province"),
+    ("安徽", 116.60, 34.55, "province"),
+    ("江苏", 118.90, 34.55, "province"),
+    ("渤海", 119.30, 38.30, "sea"),
+    ("黄海", 121.80, 36.00, "sea"),
+]
+
+SD_RIVER_WIDTHS = {
+    "黄河": 1.6,
+    "沂河": 1.0,
+    "沭河": 0.9,
+    "小清河": 0.8,
+    "大汶河": 0.8,
+    "徒骇河": 0.7,
+    "马颊河": 0.7,
+    "潍河": 0.8,
+    "胶莱河": 0.8,
+}
+
+SHANDONG_QUERY = (
+    '[out:json][timeout:120];'
+    'way["waterway"="river"]["name"~"^(黄河|沂河|沭河|小清河|大汶河|'
+    '徒骇河|马颊河|潍河|胶莱河)$"](34.2,114.7,38.6,123.0);'
+    "out geom;"
+)
+
+SHANDONG_CITY_NAMES = [name for name, _lon, _lat in SD_CITIES]
+
 
 # ---------------------------------------------------------------- data helpers
 
@@ -399,6 +561,99 @@ def ensure_tibetan_plateau() -> gpd.GeoDataFrame:
         )
     frame = gpd.read_file(path)
     return frame[frame["Name"] == "The Tibetan Plateau"]
+
+
+def ensure_adm1(iso3: str) -> gpd.GeoDataFrame:
+    hits = sorted(NE_ADM1.glob(f"naturalearth-{iso3}-ADM1-*/boundary.geojson"))
+    if hits:
+        return gpd.read_file(hits[-1])
+    from geoboundary.sources.naturalearth import NaturalEarthSource
+
+    with NaturalEarthSource() as source:
+        result = source.fetch(iso3, "ADM1", scale="10m", output_dir=NE_ADM1)
+    return gpd.read_file(result.dataset_path)
+
+
+NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
+NOMINATIM_UA = "geoboundary-map/0.0 (admin boundary cache)"
+
+
+def _nominatim_polygon(name: str) -> dict | None:
+    params = {
+        "q": f"{name}, 山东省, 中国",
+        "format": "jsonv2",
+        "polygon_geojson": 1,
+        "limit": 3,
+        "accept-language": "zh-CN",
+        "countrycodes": "cn",
+    }
+    request = urllib.request.Request(
+        f"{NOMINATIM_URL}?{urllib.parse.urlencode(params)}",
+        headers={"User-Agent": NOMINATIM_UA},
+    )
+    with urllib.request.urlopen(request, timeout=60) as response:
+        payload = json.loads(response.read().decode("utf-8"))
+    for item in payload:
+        geojson = item.get("geojson") or {}
+        if (
+            item.get("osm_type") == "relation"
+            and item.get("type") == "administrative"
+            and geojson.get("type") in {"Polygon", "MultiPolygon"}
+            and name in (item.get("display_name") or "")
+        ):
+            return item
+    return None
+
+
+def load_osm_prefectures() -> gpd.GeoDataFrame | None:
+    """山东地级市界：优先本地 Nominatim 缓存，缺失时逐个获取。
+
+    OSM 行政边界为 ODbL；Nominatim 公共实例限速约 1 次/秒。
+    """
+    if OSM_SD_PREFECTURES.is_file():
+        try:
+            frame = gpd.read_file(OSM_SD_PREFECTURES)
+        except Exception:
+            frame = None
+        if frame is not None and set(SHANDONG_CITY_NAMES) <= set(frame["name"]):
+            return frame
+    rows = []
+    for name in SHANDONG_CITY_NAMES:
+        item = None
+        for _attempt in range(3):
+            try:
+                item = _nominatim_polygon(name)
+            except Exception as exc:
+                print(f"提示：Nominatim 获取{name}失败（{exc}），重试。")
+                time.sleep(2.0)
+                continue
+            if item is not None:
+                break
+            time.sleep(2.0)
+        if item is None:
+            print(f"提示：未找到{name}的 OSM 行政关系，跳过地级市界。")
+            continue
+        rows.append(
+            {
+                "name": name,
+                "osm_id": item.get("osm_id"),
+                "geometry": shape(item["geojson"]),
+            }
+        )
+        time.sleep(1.3)
+    if not rows:
+        print("提示：无法获取山东地级市界，图中只保留省界与城市点位。")
+        return None
+    frame = gpd.GeoDataFrame(rows, geometry="geometry", crs="EPSG:4326")
+    OSM_SD_PREFECTURES.parent.mkdir(parents=True, exist_ok=True)
+    frame.to_file(OSM_SD_PREFECTURES, driver="GeoJSON")
+    return frame
+
+
+def load_osm_shandong_rivers() -> gpd.GeoDataFrame | None:
+    return load_osm_water(
+        SHANDONG_QUERY, OSM_SD_RIVERS, label="山东主要河流"
+    )
 
 
 JS_TIANDITU_CITIES = [
@@ -1109,12 +1364,71 @@ def draw_physical_labels(ax, crs: CRS, labels, colors: dict) -> None:
                    rotation=rotation, alpha=0.9, zorder=11)
 
 
-def draw_water_labels(ax, crs: CRS, labels, colors: dict) -> None:
+def draw_water_labels(
+    ax, crs: CRS, labels, colors: dict, *, avoid_points=()
+) -> None:
+    """河流注记：在锚点附近试放，避开已有文字与城市点位。"""
     fwd = Transformer.from_crs("EPSG:4326", crs, always_xy=True)
+    fig = ax.figure
+    renderer = None
+    ax_bbox = None
+    obstacles: list[Bbox] = []
+    if hasattr(fig.canvas, "get_renderer"):
+        fig.canvas.draw()
+        renderer = fig.canvas.get_renderer()
+        ax_bbox = ax.get_window_extent(renderer=renderer)
+        obstacles = [
+            artist.get_window_extent(renderer=renderer).expanded(1.08, 1.20)
+            for artist in ax.texts
+            if artist.get_text()
+        ]
+        for px, py in avoid_points:
+            dx, dy = ax.transData.transform((px, py))
+            obstacles.append(
+                Bbox.from_extents(dx - 6, dy - 6, dx + 6, dy + 6)
+            )
+    offsets = [(0, 0)]
+    for gap in (9, 16):
+        offsets.extend(
+            [
+                (0, gap), (0, -gap), (gap, 0), (-gap, 0),
+                (gap, gap), (-gap, gap), (gap, -gap), (-gap, -gap),
+            ]
+        )
     for name, lon, lat, rotation in labels:
         px, py = fwd.transform(float(lon), float(lat))
-        label_text(ax, px, py, name, size=8.4, color=colors["river"],
-                   style="italic", rotation=rotation, alpha=0.95, zorder=12)
+        if renderer is None:
+            label_text(ax, px, py, name, size=8.4, color=colors["river"],
+                       style="italic", rotation=rotation, alpha=0.95, zorder=12)
+            continue
+        best: tuple[float, object, Bbox] | None = None
+        for dx, dy in offsets:
+            artist = ax.annotate(
+                name, (px, py), xytext=(dx, dy), textcoords="offset points",
+                fontsize=8.4, color=colors["river"], fontstyle="italic",
+                rotation=rotation, ha="center", va="center", alpha=0.95,
+                path_effects=TEXT_STROKE, zorder=12,
+            )
+            box = artist.get_window_extent(renderer=renderer).expanded(1.08, 1.20)
+            inside = (
+                ax_bbox.x0 <= box.x0 and box.x1 <= ax_bbox.x1
+                and ax_bbox.y0 <= box.y0 and box.y1 <= ax_bbox.y1
+            )
+            overlap = sum(_overlap_area(box, other) for other in obstacles)
+            score = overlap + (0.0 if inside else 1e9)
+            if not obstacles or score == 0.0:
+                if best is not None:
+                    best[1].remove()
+                best = (score, artist, box)
+                break
+            if best is None or score < best[0]:
+                if best is not None:
+                    best[1].remove()
+                best = (score, artist, box)
+            else:
+                artist.remove()
+        if best is not None:
+            obstacles.append(best[2])
 
 
 def draw_context_labels(ax, crs: CRS, labels, colors: dict) -> None:
@@ -1127,6 +1441,15 @@ def draw_context_labels(ax, crs: CRS, labels, colors: dict) -> None:
         else:
             label_text(ax, px, py, name, size=9.2, color=colors["admin"],
                        alpha=0.8, zorder=9)
+
+
+def draw_admin_labels(ax, crs: CRS, labels, colors: dict, *, size: float = 7.0) -> None:
+    """行政区名称标注：州名/省名，画在官方 label point 上。"""
+    fwd = Transformer.from_crs("EPSG:4326", crs, always_xy=True)
+    for name, lon, lat in labels:
+        px, py = fwd.transform(float(lon), float(lat))
+        label_text(ax, px, py, name, size=size, color=colors["subtitle"],
+                   weight="bold", alpha=0.9, zorder=10)
 
 
 def normalize_label(value: object) -> str:
@@ -1288,7 +1611,7 @@ def draw_city_labels(
         if artist.get_text()
     ]
     candidates: list[tuple[float, float, str, str]] = []
-    for gap in (gap_pt, gap_pt * 2.2):
+    for gap in (gap_pt, gap_pt * 2.4, gap_pt * 4.0, gap_pt * 6.0):
         candidates.extend(
             [
                 (0, gap, "center", "bottom"),
@@ -1855,6 +2178,487 @@ def render_tibetan(
     return path
 
 
+# -------------------------------------------------------------------- 德国图
+
+
+def render_germany(
+    states: gpd.GeoDataFrame,
+    countries: gpd.GeoDataFrame,
+    *,
+    zoom: int,
+    config: dict,
+) -> Path:
+    colors = config["_colors"]
+    cmap = config["_cmap"]
+    on = config["elements"]
+    layout = config["layout"]["germany"]
+    labels_cfg = config["labels"].get("germany", {})
+    layers_cfg = config["layers"].get("germany", {})
+
+    crs = CRS.from_proj4(
+        "+proj=aea +lat_1=48 +lat_2=53 +lat_0=51 +lon_0=10.5 +datum=WGS84 +units=m +no_defs"
+    )
+    country_src = countries[countries["ADMIN"] == "Germany"]
+    country = country_src.to_crs(crs)
+    country_geom = unary_union(country.geometry.tolist())
+    states_proj = states.to_crs(crs)
+    bbox = tuple(float(v) for v in layers_cfg.get("bbox", (5.3, 47.0, 15.7, 55.35)))
+    extent = bbox_extent(bbox, crs)
+    dem = None
+    land_union = None
+    if on.get("relief", True):
+        dem, extent = sample_dem(bbox, crs, nx=2600, ny=2200, zoom=zoom)
+        land_union = countries.to_crs(crs).clip(
+            box(extent[0], extent[2], extent[1], extent[3])
+        ).union_all().union(country_geom)
+
+    framed = compute_layout(layout, extent, float(layers_cfg.get("scale_km", 200)))
+    fig = plt.figure(figsize=framed["figsize"], dpi=220)
+    ax = fig.add_axes(framed["axes"])
+    ax.set_facecolor(colors["sea"] if dem is not None else "white")
+    if dem is not None:
+        render_relief(
+            ax, dem, extent, vmax=3000, vert_exag=2.2,
+            cmap=cmap, sea_color=colors["sea"], land_geom=land_union,
+        )
+    else:
+        ax.set_xlim(extent[0], extent[1])
+        ax.set_ylim(extent[2], extent[3])
+
+    handles = []
+    window = box(extent[0], extent[2], extent[1], extent[3])
+    river_geoms: list = []
+    if on.get("countries", True):
+        neighbours = countries[countries["ADMIN"] != "Germany"].to_crs(crs)
+        neighbours.boundary.intersection(window).plot(
+            ax=ax, color=colors["country"], linewidth=0.45, alpha=0.7, zorder=2
+        )
+        handles.append(
+            Line2D([0], [0], color=colors["country"], lw=0.6, label="邻国界")
+        )
+
+    if on.get("admin2", True):
+        states_proj.boundary.plot(
+            ax=ax, color=colors["admin"], linewidth=0.5, alpha=0.85, zorder=3
+        )
+        handles.append(
+            Line2D([0], [0], color=colors["admin"], lw=0.7,
+                   label=f"州界（{len(states)} 州）")
+        )
+
+    if on.get("rivers", True):
+        width_spec = layers_cfg.get(
+            "river_widths",
+            {"2": 1.5, "4": 0.95, "5": 0.75, "6": 0.6, "7": 0.5, "8": 0.42},
+        )
+        rivers = ne_layer("rivers").to_crs(crs)
+        rivers = rivers[rivers["scalerank"].isin([int(k) for k in width_spec])]
+        rivers = clip_to_region(rivers, country_geom, buffer_m=6000.0)
+        river_geoms = list(rivers.geometry)
+        for rank, lw in sorted((int(k), float(v)) for k, v in width_spec.items()):
+            subset = rivers[rivers["scalerank"] == rank]
+            if not subset.empty:
+                subset.plot(ax=ax, color=colors["river"], linewidth=lw, zorder=5)
+        handles.append(
+            Line2D([0], [0], color=colors["river"], lw=1.4, label="主要河流")
+        )
+
+    lakes = None
+    if on.get("lakes", True):
+        min_area = float(layers_cfg.get("lake_min_area_m2", 2e7))
+        lakes = ne_layer("lakes").to_crs(crs)
+        lakes = lakes[lakes.geometry.area > min_area].sort_values("scalerank")
+        lakes = clip_to_region(lakes, country_geom, buffer_m=6000.0)
+        lakes.plot(
+            ax=ax, facecolor=colors["lake"], edgecolor=colors["lake_edge"],
+            linewidth=0.5, zorder=4,
+        )
+        handles.append(
+            Patch(facecolor=colors["lake"], edgecolor=colors["lake_edge"], label="湖泊")
+        )
+
+    if on.get("region_boundary", True):
+        country.boundary.plot(ax=ax, color=colors["region"], linewidth=2.2, zorder=6)
+        handles.insert(0, Line2D([0], [0], color=colors["region"], lw=2.2, label="国界"))
+
+    if on.get("admin_labels", True):
+        state_labels = [
+            (row["name_zh"], float(row["longitude"]), float(row["latitude"]))
+            for _, row in states.iterrows()
+            if isinstance(row.get("name_zh"), str)
+        ]
+        draw_admin_labels(
+            ax, crs, labels_cfg.get("admin_labels", state_labels), colors, size=6.8
+        )
+
+    fwd = Transformer.from_crs("EPSG:4326", crs, always_xy=True)
+    city_labels = [
+        (name, *fwd.transform(float(lon), float(lat)))
+        for name, lon, lat in labels_cfg.get("cities", DE_CITIES)
+    ]
+
+    if on.get("physical_labels", True):
+        draw_physical_labels(
+            ax, crs, labels_cfg.get("physical", DE_PHYSICAL_LABELS), colors
+        )
+        handles.append(
+            Line2D(
+                [0], [0], marker="^", linestyle="none",
+                markerfacecolor=colors["mountain"],
+                markeredgecolor=colors["mountain"], markersize=6,
+                label="平原 / 山脉",
+            )
+        )
+    if on.get("water_labels", True):
+        draw_water_labels(
+            ax, crs, labels_cfg.get("water", DE_WATER_LABELS), colors,
+            avoid_points=[(px, py) for _name, px, py in city_labels],
+        )
+    if on.get("context_labels", True):
+        draw_context_labels(
+            ax, crs, labels_cfg.get("context", DE_CONTEXT_LABELS), colors
+        )
+        handles.append(
+            Patch(facecolor=colors["sea"], edgecolor="none", label="海域 / 邻国")
+        )
+
+    if on.get("cities", True):
+        for _name, px, py in city_labels:
+            ax.plot(px, py, marker="o", ms=4.6, mfc=colors["city_fill"],
+                    mec=colors["city_edge"], mew=1.1, zorder=7)
+        handles.append(
+            Line2D([0], [0], marker="o", color="none",
+                   mfc=colors["city_fill"], mec=colors["city_edge"],
+                   ms=5, label="主要城市")
+        )
+
+    if on.get("lake_labels", True) and lakes is not None:
+        lake_labels = labels_cfg.get("lake_labels", DE_LAKE_LABELS)
+        for _, row in lakes.iterrows():
+            zh = row.get("name_zh")
+            if isinstance(zh, str) and zh in lake_labels:
+                point = row.geometry.representative_point()
+                dx, dy = lake_labels[zh]
+                ax.annotate(
+                    zh, (point.x, point.y), xytext=(dx, dy),
+                    textcoords="offset points", fontsize=7.0,
+                    color=colors["lake_edge"], fontstyle="italic",
+                    ha="center", va="center", path_effects=TEXT_STROKE, zorder=15,
+                )
+
+    if on.get("relief", True):
+        handles.append(Patch(facecolor=cmap(0.55), label="地形晕渲（0–3000 m）"))
+
+    handles.extend(draw_overlays(ax, crs, config["layers"].get("overlays", []), colors))
+    draw_extra_labels(ax, crs, labels_cfg.get("extra", []), colors)
+
+    ax.set_aspect("equal", adjustable="box")
+    ax.set_xlim(extent[0], extent[1])
+    ax.set_ylim(extent[2], extent[3])
+    style_axes(ax)
+    if on.get("city_labels", True):
+        draw_city_labels(
+            ax, fig, city_labels, colors=colors, fontsize=8.8,
+            line_obstacles=river_geoms,
+        )
+    if on.get("graticule", True):
+        draw_graticule(ax, crs, bbox, float(config["graticule"]["germany"]),
+                       color=colors["graticule"])
+    if on.get("scale_bar", True):
+        draw_scalebar_fig(fig, framed["scale"], framed["scale_km"])
+    if on.get("north_arrow", True):
+        draw_north_arrow(ax)
+    if on.get("legend", True) and handles:
+        draw_rail_legend(fig, framed["legend"], handles)
+    if on.get("title", True):
+        fig.text(framed["axes"][0], framed["title_y"],
+                 layout.get("title", "德国多要素地图"),
+                 fontsize=19, fontweight="bold", color=colors["text"],
+                 ha="left", va="top")
+        fig.text(framed["axes"][0], framed["subtitle_y"], layout.get(
+                     "subtitle",
+                     "地形 · 水系 · 行政区划 · 城镇体系   |   "
+                     "Germany, Multi-element Map"),
+                 fontsize=9.5, color=colors["subtitle"], ha="left", va="top")
+    if on.get("colorbar", True) and on.get("relief", True):
+        add_colorbar(fig, framed["colorbar"], 3000,
+                     [0, 500, 1000, 1500, 2000, 2500, 3000], "高程 / m", cmap)
+    if on.get("inset", True):
+        draw_inset_overview(
+            fig, framed["inset"], bbox=bbox, highlight=country_src,
+            context=states, countries=countries, colors=colors,
+            extent=layout.get("inset_extent"), label="位置示意图",
+        )
+    if on.get("source_note", True):
+        add_source_note(
+            fig,
+            "国界、州界：Natural Earth 10m ADM0/ADM1（Public Domain，经 geoboundary "
+            "获取并校验 SHA-256）；水系、湖泊、城镇：Natural Earth 10m（Public Domain）；\n"
+            "地形：AWS elevation-tiles-prod terrarium（SRTM/ETOPO/NED 衍生）。"
+            f" 制图：{datetime.now(UTC):%Y-%m-%d}，Albers 等积投影；"
+            f"配色：{config['palette']}。"
+        )
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    path = OUT / layout.get("output", "germany_multielement.png")
+    fig.savefig(path, dpi=220, facecolor="white")
+    plt.close(fig)
+    return path
+
+
+# ------------------------------------------------------------------ 山东图
+
+
+def render_shandong(
+    adm1: gpd.GeoDataFrame,
+    prefectures: gpd.GeoDataFrame | None,
+    countries: gpd.GeoDataFrame,
+    *,
+    zoom: int,
+    config: dict,
+) -> Path:
+    colors = config["_colors"]
+    cmap = config["_cmap"]
+    on = config["elements"]
+    layout = config["layout"]["shandong"]
+    labels_cfg = config["labels"].get("shandong", {})
+    layers_cfg = config["layers"].get("shandong", {})
+
+    crs = CRS.from_proj4(
+        "+proj=aea +lat_1=35 +lat_2=37.5 +lat_0=36.3 +lon_0=118.3 +datum=WGS84 +units=m +no_defs"
+    )
+    sd_src = adm1[adm1["name"] == "Shandong"]
+    if sd_src.empty:
+        raise SystemExit("Natural Earth ADM1 中未找到 Shandong")
+    sd = sd_src.to_crs(crs)
+    sd_geom = unary_union(sd.geometry.tolist())
+    bbox = tuple(
+        float(v) for v in layers_cfg.get("bbox", (114.7, 34.25, 123.05, 38.65))
+    )
+    extent = bbox_extent(bbox, crs)
+    dem = None
+    land_union = None
+    if on.get("relief", True):
+        dem, extent = sample_dem(bbox, crs, nx=2800, ny=1700, zoom=zoom)
+        land_union = countries.to_crs(crs).clip(
+            box(extent[0], extent[2], extent[1], extent[3])
+        ).union_all().union(sd_geom)
+
+    sd_cmap = LinearSegmentedColormap.from_list(
+        "terrain-shandong",
+        [*cmap(np.linspace(0.0, 1.0, 13))[:-1], to_rgba("#e9e6e1")],
+    )
+    framed = compute_layout(layout, extent, float(layers_cfg.get("scale_km", 100)))
+    fig = plt.figure(figsize=framed["figsize"], dpi=220)
+    ax = fig.add_axes(framed["axes"])
+    ax.set_facecolor(colors["sea"] if dem is not None else "white")
+    if dem is not None:
+        render_relief(
+            ax, dem, extent, vmax=1600, vert_exag=2.8,
+            cmap=sd_cmap, sea_color=colors["sea"], land_geom=land_union,
+        )
+    else:
+        ax.set_xlim(extent[0], extent[1])
+        ax.set_ylim(extent[2], extent[3])
+
+    handles = []
+    river_geoms: list = []
+    if on.get("admin1", True):
+        land_mask = countries.to_crs(crs).clip(
+            box(extent[0], extent[2], extent[1], extent[3])
+        ).union_all()
+        context_mask = (
+            box(extent[0], extent[2], extent[1], extent[3])
+            .intersection(land_mask)
+            .difference(sd_geom.buffer(50000.0))
+        )
+        others = adm1[adm1["name"] != "Shandong"].to_crs(crs)
+        others.boundary.intersection(context_mask).plot(
+            ax=ax, color=colors["country"], linewidth=0.5, alpha=0.55, zorder=2
+        )
+        handles.append(
+            Line2D([0], [0], color=colors["country"], lw=0.5, label="邻省界")
+        )
+
+    if on.get("admin2", True) and prefectures is not None:
+        cities_admin = prefectures.to_crs(crs)
+        cities_admin = cities_admin[cities_admin.geometry.intersects(sd_geom)]
+        cities_admin.boundary.intersection(sd_geom.buffer(-400.0)).plot(
+            ax=ax, color=colors["admin"], linewidth=0.42, alpha=0.8, zorder=3
+        )
+        handles.append(
+            Line2D([0], [0], color=colors["admin"], lw=0.5,
+                   label=f"地级市界（{len(cities_admin)} 市）")
+        )
+
+    osm_rivers = None
+    if on.get("rivers", True):
+        osm_rivers = load_osm_shandong_rivers()
+        if osm_rivers is not None:
+            osm_rivers = clip_to_region(osm_rivers.to_crs(crs), sd_geom)
+            if osm_rivers.empty:
+                osm_rivers = None
+        if osm_rivers is not None:
+            river_geoms.extend(osm_rivers.geometry)
+            for name, lw in SD_RIVER_WIDTHS.items():
+                subset = osm_rivers[osm_rivers["name"] == name]
+                if not subset.empty:
+                    subset.plot(ax=ax, color=colors["river"], linewidth=lw, zorder=5)
+        ne_rivers = ne_layer("rivers").to_crs(crs)
+        ne_rivers = ne_rivers[ne_rivers["scalerank"] <= 9]
+        if osm_rivers is not None:
+            ne_rivers = ne_rivers[
+                ~ne_rivers["name_zh"].isin(set(osm_rivers["name"]))
+            ]
+        ne_rivers = clip_to_region(ne_rivers, sd_geom)
+        if not ne_rivers.empty:
+            river_geoms.extend(ne_rivers.geometry)
+            ne_rivers.plot(ax=ax, color=colors["river"], linewidth=0.6, zorder=5)
+        handles.append(
+            Line2D([0], [0], color=colors["river"], lw=1.4, label="主要河流")
+        )
+
+    lakes = None
+    if on.get("lakes", True):
+        min_area = float(layers_cfg.get("lake_min_area_m2", 1e7))
+        lakes = ne_layer("lakes").to_crs(crs)
+        lakes = lakes[lakes.geometry.area > min_area].sort_values("scalerank")
+        lakes = clip_to_region(lakes, sd_geom)
+        lakes.plot(
+            ax=ax, facecolor=colors["lake"], edgecolor=colors["lake_edge"],
+            linewidth=0.5, zorder=4,
+        )
+        handles.append(
+            Patch(facecolor=colors["lake"], edgecolor=colors["lake_edge"], label="湖泊")
+        )
+
+    if on.get("region_boundary", True):
+        sd.boundary.plot(ax=ax, color=colors["region"], linewidth=2.0, zorder=6)
+        handles.insert(0, Line2D([0], [0], color=colors["region"], lw=2.0, label="省界"))
+
+    fwd = Transformer.from_crs("EPSG:4326", crs, always_xy=True)
+    if prefectures is not None:
+        city_labels = resolve_city_anchors(prefectures, SD_CITIES, crs)
+    else:
+        city_labels = [
+            (name, *fwd.transform(float(lon), float(lat)))
+            for name, lon, lat in SD_CITIES
+        ]
+
+    if on.get("physical_labels", True):
+        draw_physical_labels(
+            ax, crs, labels_cfg.get("physical", SD_PHYSICAL_LABELS), colors
+        )
+        handles.append(
+            Line2D(
+                [0], [0], marker="^", linestyle="none",
+                markerfacecolor=colors["mountain"],
+                markeredgecolor=colors["mountain"], markersize=6,
+                label="平原 / 山地丘陵",
+            )
+        )
+    if on.get("water_labels", True):
+        draw_water_labels(
+            ax, crs, labels_cfg.get("water", SD_WATER_LABELS), colors,
+            avoid_points=[(px, py) for _name, px, py in city_labels],
+        )
+    if on.get("context_labels", True):
+        draw_context_labels(
+            ax, crs, labels_cfg.get("context", SD_CONTEXT_LABELS), colors
+        )
+        handles.append(
+            Patch(facecolor=colors["sea"], edgecolor="none", label="海域")
+        )
+
+    if on.get("cities", True):
+        for _name, px, py in city_labels:
+            ax.plot(px, py, marker="o", ms=4.6, mfc=colors["city_fill"],
+                    mec=colors["city_edge"], mew=1.1, zorder=7)
+        handles.append(
+            Line2D([0], [0], marker="o", color="none",
+                   mfc=colors["city_fill"], mec=colors["city_edge"],
+                   ms=5, label="地级市")
+        )
+
+    if on.get("lake_labels", True) and lakes is not None:
+        lake_labels = labels_cfg.get("lake_labels", SD_LAKE_LABELS)
+        for _, row in lakes.iterrows():
+            zh = row.get("name_zh")
+            if isinstance(zh, str) and zh in lake_labels:
+                point = row.geometry.representative_point()
+                dx, dy = lake_labels[zh]
+                ax.annotate(
+                    zh, (point.x, point.y), xytext=(dx, dy),
+                    textcoords="offset points", fontsize=7.0,
+                    color=colors["lake_edge"], fontstyle="italic",
+                    ha="center", va="center", path_effects=TEXT_STROKE, zorder=15,
+                )
+
+    if on.get("relief", True):
+        handles.append(Patch(facecolor=sd_cmap(0.55), label="地形晕渲（0–1600 m）"))
+
+    handles.extend(draw_overlays(ax, crs, config["layers"].get("overlays", []), colors))
+    draw_extra_labels(ax, crs, labels_cfg.get("extra", []), colors)
+
+    ax.set_aspect("equal", adjustable="box")
+    ax.set_xlim(extent[0], extent[1])
+    ax.set_ylim(extent[2], extent[3])
+    style_axes(ax)
+    if on.get("city_labels", True):
+        draw_city_labels(
+            ax, fig, city_labels, colors=colors, fontsize=8.8,
+            line_obstacles=river_geoms,
+        )
+    if on.get("graticule", True):
+        draw_graticule(ax, crs, bbox, float(config["graticule"]["shandong"]),
+                       color=colors["graticule"])
+    if on.get("scale_bar", True):
+        draw_scalebar_fig(fig, framed["scale"], framed["scale_km"])
+    if on.get("north_arrow", True):
+        draw_north_arrow(ax)
+    if on.get("legend", True) and handles:
+        draw_rail_legend(fig, framed["legend"], handles)
+    if on.get("title", True):
+        fig.text(framed["axes"][0], framed["title_y"],
+                 layout.get("title", "山东省多要素地图"),
+                 fontsize=19, fontweight="bold", color=colors["text"],
+                 ha="left", va="top")
+        fig.text(framed["axes"][0], framed["subtitle_y"], layout.get(
+                     "subtitle",
+                     "地形 · 水系 · 行政区划 · 城镇体系   |   "
+                     "Shandong Province, Multi-element Map"),
+                 fontsize=9.5, color=colors["subtitle"], ha="left", va="top")
+    if on.get("colorbar", True) and on.get("relief", True):
+        add_colorbar(fig, framed["colorbar"], 1600,
+                     [0, 200, 400, 600, 800, 1200, 1600], "高程 / m", sd_cmap)
+    if on.get("inset", True):
+        draw_inset_overview(
+            fig, framed["inset"], bbox=bbox, highlight=sd_src,
+            context=adm1, countries=countries, colors=colors,
+            extent=layout.get("inset_extent"), label="位置示意图",
+        )
+
+    config["_used_osm_water"] = osm_rivers is not None
+    config["_used_osm_admin"] = prefectures is not None
+
+    if on.get("source_note", True):
+        add_source_note(
+            fig,
+            "省界：Natural Earth 10m ADM1（Public Domain，经 geoboundary 获取并校验 "
+            "SHA-256）；地级市界：OpenStreetMap（ODbL，Nominatim 获取）；"
+            "水系：Natural Earth 10m + OpenStreetMap（ODbL）；\n"
+            "地形：AWS elevation-tiles-prod terrarium（SRTM/ETOPO/NED 衍生）。"
+            f" 制图：{datetime.now(UTC):%Y-%m-%d}，Albers 等积投影；"
+            f"配色：{config['palette']}；行政边界仅用于制图示意。"
+        )
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    path = OUT / layout.get("output", "shandong_multielement.png")
+    fig.savefig(path, dpi=220, facecolor="white")
+    plt.close(fig)
+    return path
+
+
 # ---------------------------------------------------------------------------
 
 
@@ -1862,7 +2666,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("--region", choices=["jiangsu", "tibetan", "all"], default="all")
+    parser.add_argument(
+        "--region",
+        choices=["jiangsu", "tibetan", "germany", "shandong", "all"],
+        default="all",
+    )
     parser.add_argument("--zoom", type=int, default=None, help="地形瓦片 zoom（默认按区域）")
     parser.add_argument(
         "--style", type=Path, default=None,
@@ -1899,7 +2707,9 @@ def main(argv: list[str] | None = None) -> int:
     print(f"中文字体：{font}；配色：{config['palette']}")
 
     ensure_ne()
-    adm1, adm2 = ensure_geoboundaries()
+    adm1 = adm2 = None
+    if args.region in {"jiangsu", "tibetan", "all"}:
+        adm1, adm2 = ensure_geoboundaries()
     countries = ne_layer("countries")
     outputs: list[str] = []
 
@@ -1916,6 +2726,21 @@ def main(argv: list[str] | None = None) -> int:
         outputs.append(str(path))
         print(f"已写入 {path}")
 
+    if args.region in {"germany", "all"}:
+        states = ensure_adm1("DEU")
+        path = render_germany(states, countries, zoom=args.zoom or 8, config=config)
+        outputs.append(str(path))
+        print(f"已写入 {path}")
+
+    if args.region in {"shandong", "all"}:
+        adm1_china = ensure_adm1("CHN")
+        prefectures = load_osm_prefectures()
+        path = render_shandong(
+            adm1_china, prefectures, countries, zoom=args.zoom or 10, config=config
+        )
+        outputs.append(str(path))
+        print(f"已写入 {path}")
+
     admin_sources = []
     if args.region in {"jiangsu", "all"}:
         admin_sources.append(
@@ -1929,6 +2754,15 @@ def main(argv: list[str] | None = None) -> int:
         admin_sources.append(
             "青藏高原：geoBoundaries CHN ADM1 (PDDL / Public Domain)"
         )
+    if args.region in {"germany", "all"}:
+        admin_sources.append(
+            "德国：Natural Earth 10m ADM0/ADM1 (Public Domain, geoboundary)"
+        )
+    if args.region in {"shandong", "all"}:
+        admin_sources.append(
+            "山东：省界 Natural Earth 10m ADM1 (Public Domain)；"
+            "地级市界 OpenStreetMap (ODbL)"
+        )
 
     meta = {
         "generated_at": datetime.now(UTC).isoformat(),
@@ -1938,7 +2772,7 @@ def main(argv: list[str] | None = None) -> int:
             "water_cities_coast": (
                 "Natural Earth 10m (Public Domain)"
                 + (
-                    "; Yangtze/Huai: OpenStreetMap (ODbL)"
+                    "; Yangtze/Huai/Shandong rivers: OpenStreetMap (ODbL)"
                     if config.get("_used_osm_water")
                     else ""
                 )
