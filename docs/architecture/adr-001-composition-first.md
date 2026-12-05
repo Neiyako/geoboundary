@@ -41,6 +41,7 @@ GeoBoundary 定位为 **Skills + MCP 组合层**：
 
 ## 开放项
 
-1. 项目自身代码/文档许可尚未决定；建议 Apache-2.0 或 MIT，需所有者确认。在确认前不创建 `LICENSE`。
+1. ~~项目自身代码/文档许可尚未决定；建议 Apache-2.0 或 MIT，需所有者确认。在确认前不创建 `LICENSE`。~~
+   已由 [ADR-003](adr-003-mit-license.md) 解决：2026-12-05 采用 MIT。
 2. ODbL 数据（OSM/Overture Divisions）是否作为可选源，延后到 P2；默认不静默合并。
 3. GADM 官方许可页不可达，在核实前不实现自动下载或再分发。
