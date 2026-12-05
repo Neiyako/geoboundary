@@ -268,7 +268,10 @@ def test_replay_detects_forged_source_metadata(
     assert any("release" in item for item in report.differences)
 
 
-@pytest.mark.skipif(os.geteuid() == 0, reason="root 可读 chmod 000 文件")
+@pytest.mark.skipif(
+    os.name == "nt" or getattr(os, "geteuid", lambda: -1)() == 0,
+    reason="Windows 不支持 chmod 000 读保护；root 可读 chmod 000 文件",
+)
 def test_replay_unreadable_file_reports_failure(
     source_factory,
     handler_factory,
