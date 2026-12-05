@@ -12,3 +12,7 @@ cache/
 .coverage
 htmlcov/
 tests/.cache/
+
+# 多要素地图：缓存数据与生成物
+maps/data/
+maps/out/

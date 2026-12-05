@@ -1,0 +1,49 @@
+{
+  "palette": "muted",
+  "colors": {
+    "river": "#1f5f8b",
+    "region": "#7f1d1d"
+  },
+  "elements": {
+    "admin2": false,
+    "mountain_labels": false
+  },
+  "graticule": {
+    "jiangsu": 0.5
+  },
+  "layout": {
+    "jiangsu": {
+      "title": "江苏省边界示意图",
+      "subtitle": "省界 · 主要水系 · 地级市   |   Jiangsu Province",
+      "output": "jiangsu_custom.png"
+    }
+  },
+  "layers": {
+    "jiangsu": {
+      "lake_min_area_m2": 5000000,
+      "river_widths": {
+        "1": 1.4,
+        "7": 0.6
+      }
+    }
+  },
+  "labels": {
+    "jiangsu": {
+      "cities": [
+        ["南京", 118.7969, 32.0603],
+        ["苏州", 120.5853, 31.2989],
+        ["徐州", 117.1848, 34.2618]
+      ],
+      "extra": [
+        {
+          "text": "示例标注",
+          "lon": 119.5,
+          "lat": 33.4,
+          "size": 9,
+          "color": "#333333",
+          "rotation": 15
+        }
+      ]
+    }
+  }
+}

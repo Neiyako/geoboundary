@@ -58,8 +58,10 @@ uv run geoboundary-mcp
 - **Natural Earth v5.1.2**：Public Domain；10m/50m/110m 文件使用固定 SHA-256，ADM1 10m 覆盖 251 个国家和地区，支持 `bbox` AOI 裁剪。
 - **Overture（wkls，可选）**：本地元数据解析 country/region/county/locality，按 id 取几何；ODbL + CC BY 4.0 义务并集。
 - **OSM（osmnx，可选）**：Nominatim/Overpass 行政边界；只返回多边形并记录 `admin_level`，拒绝 centroid；ODbL 1.0 share-alike。
+- **天地图（官方）**：`source="tianditu"`，需 `TIANDITU_TOKEN`；中国行政边界优先使用，CGCS2000，导出前需人工复核服务条款。
 - **CGAZ（geoBoundaries 复合数据）**：ADM0–ADM2 单文件 100–550MB，必须异步 job；复合文件没有 per-composite license，义务是组成记录许可的并集，导出默认阻断。
 - **自然区域**：高原/山脉/流域/海域只提供策展定义、来源与版本，不生成多边形。
+- **精度**：fetch 与 validate 记录 `processing.precision`（顶点数、平均段长、最粗要素）；平均段长 > 5 km 触发 WARN。geoBoundaries CHN ADM1 上游仅约 110 顶点，省级制图应改用官方源或 Natural Earth 10m。
 - 未知、`NA` 或非标准许可不会默认允许：`export_boundary` 会阻断，除非调用方显式确认。
 - 混合许可导出生成义务并集（attribution、share-alike、修改说明），不静默合并来源。
 

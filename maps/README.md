@@ -1,0 +1,86 @@
+# 多要素地图
+
+`scripts/render_multielement_maps.py` 绘制江苏省与青藏高原的制图样例，数据只从
+`maps/data/` 读取或下载到该目录，产物写入 `maps/out/`（两者均被 `.gitignore` 忽略）。
+
+## 运行
+
+```bash
+uv run --with matplotlib python scripts/render_multielement_maps.py
+uv run --with matplotlib python scripts/render_multielement_maps.py --region jiangsu
+uv run --with matplotlib python scripts/render_multielement_maps.py --palette muted
+uv run --with matplotlib python scripts/render_multielement_maps.py \
+  --style maps/style.example.json --region jiangsu
+uv run --with matplotlib python scripts/render_multielement_maps.py --list-palettes
+# 使用本地官方边界（省界 + 地级市界），优先于在线源
+uv run --with matplotlib python scripts/render_multielement_maps.py --region jiangsu \
+  --jiangsu-shp /path/to/jiangsu.shp --jiangsu-city-shp /path/to/cities.shp
+```
+
+江苏边界按「`--jiangsu-shp` 本地官方数据 > 天地图（`TIANDITU_TOKEN` 或 `maps/data/tianditu`
+缓存）> Natural Earth 10m > geoBoundaries」顺序选取，实际来源写入
+`maps/out/map_metadata.json` 与图面注记。
+
+## 制图要素
+
+- 指北针、黑白分段比例尺、经纬网与边缘经纬度标注；
+- 缩略附图：国界/省界作底，主图区域高亮，虚线框标出主图范围；
+- 版式紧凑：图框按地图真实宽高比排布，不留横向/纵向空白；右栏自上而下放缩略附图、
+  图例、纵向高程色带；比例尺移出图框，放在图幅下方；标题、来源注记分栏放置；
+- 配色：`classic`、`muted`、`contrast` 三套预设，可逐色覆盖；
+- 图层开关：地形晕渲、国界、省界、县界、河流、湖泊、城镇、各类注记、
+  图例、色带、经纬网、比例尺、指北针、缩略附图、标题、来源注记；
+- 自定义边界叠加（GeoJSON/GeoPackage）与任意经纬度标注。
+
+## 样式文件
+
+`--style` 指向一个 JSON，深合并到默认配置；`--palette` 优先级高于文件里的 `palette`。
+完整可运行示例见 [`style.example.json`](style.example.json)。
+
+| 键 | 作用 |
+|---|---|
+| `palette` | 配色预设：`classic` / `muted` / `contrast` |
+| `colors` | 覆盖单个颜色：`terrain`（色带停靠点）、`sea`、`river`、`lake`、`lake_edge`、`coast`、`region`、`admin`、`country`、`province`、`city_fill`、`city_edge`、`mountain`、`text`、`subtitle`、`graticule` |
+| `elements` | 布尔开关，见上方图层清单 |
+| `graticule.jiangsu` / `graticule.tibetan` | 经纬网间隔（度） |
+| `layout.<region>` | `map_height_in`、`left_in`、`rail_in`、`top_in`、`bottom_in`、`inset_width_in`、`legend_height_in`、`inset_extent`、`title`、`subtitle`、`output` |
+| `layers.<region>` | `bbox`、`river_widths`、`lake_min_area_m2`、`scale_km` |
+| `layers.overlays` | 自定义边界叠加，见下 |
+| `labels.<region>` | `cities`、`extra_cities`、`lake_labels`、`province_labels`、`mountain_labels`、`physical`、`water`、`context`、`admin2_label`、`extra` |
+
+区域键为 `jiangsu` 或 `tibetan`。`cities` 形如 `[名称, 经度, 纬度]`，会整体替换默认城市
+清单；`extra` 用于追加任意标注：
+
+```json
+{
+  "layers": {
+    "overlays": [
+      {
+        "path": "data/my_boundary.geojson",
+        "color": "#c1121f",
+        "linewidth": 1.6,
+        "linestyle": "--",
+        "facecolor": "none",
+        "label": "自定义边界"
+      }
+    ]
+  },
+  "labels": {
+    "jiangsu": {
+      "extra": [
+        {"text": "示例标注", "lon": 119.5, "lat": 33.4, "size": 9, "rotation": 15}
+      ]
+    }
+  }
+}
+```
+
+叠加路径相对样式文件所在目录解析；`labels.<region>.extra` 的 `lon/lat` 为 WGS84 经纬度。
+
+## 数据与产物
+
+- 边界：江苏按「本地官方 SHP > 天地图 > Natural Earth 10m > geoBoundaries CHN ADM1/ADM2」
+  顺序选取，青藏高原用 geoBoundaries CHN ADM1；高原范围：Zenodo 6784501（CC BY 4.0）；
+- 水系、城镇、国界：Natural Earth 10m（Public Domain）；
+- 地形：AWS elevation-tiles-prod terrarium（SRTM/ETOPO/NED 衍生）；
+- 输出 PNG 为 220 dpi，`maps/out/map_metadata.json` 记录来源、投影、配色与关闭的图层。

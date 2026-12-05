@@ -206,7 +206,7 @@ def test_providers_json(cli_home):
     payload = json.loads(result.stdout)
     assert payload["status"] == "ok"
     ids = [row["id"] for row in payload["providers"]]
-    assert ids == ["geoboundaries", "naturalearth", "wkls", "osm", "cgaz"]
+    assert ids == ["geoboundaries", "naturalearth", "wkls", "osm", "cgaz", "tianditu"]
     assert all(row["status"] == "active" for row in payload["providers"])
     assert all(row["license"] for row in payload["providers"])
 
@@ -222,6 +222,7 @@ def test_sources_full_registry_json(cli_home):
         "wkls",
         "osm",
         "cgaz",
+        "tianditu",
     ]
     assert payload["sources"][0]["provider"]
 

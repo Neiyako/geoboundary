@@ -239,7 +239,7 @@ async def test_validate_boundary_replay_without_lockfile_contract(
         result = await client.read_resource("geoboundary://sources")
     payload = json.loads(result.contents[0].text)
     ids = [item["id"] for item in payload["sources"]]
-    assert ids == ["geoboundaries", "naturalearth", "wkls", "osm", "cgaz"]
+    assert ids == ["geoboundaries", "naturalearth", "wkls", "osm", "cgaz", "tianditu"]
     assert payload["sources"][1]["license"] == "Public Domain"
     assert payload["sources"][1]["status"] == "active"
     assert payload["sources"][2]["status"] == "active"

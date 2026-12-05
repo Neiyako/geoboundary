@@ -6,7 +6,7 @@ from geoboundary.registry import active_source_ids, find_source, load_registry
 def test_registry_contains_all_sources():
     registry = load_registry()
     ids = [entry.id for entry in registry.sources]
-    assert ids == ["geoboundaries", "naturalearth", "wkls", "osm", "cgaz"]
+    assert ids == ["geoboundaries", "naturalearth", "wkls", "osm", "cgaz", "tianditu"]
     assert registry.schema_version == "1.0"
 
 
@@ -29,6 +29,7 @@ def test_active_sources():
         "wkls",
         "osm",
         "cgaz",
+        "tianditu",
     ]
     assert find_source(load_registry(), "missing") is None
 

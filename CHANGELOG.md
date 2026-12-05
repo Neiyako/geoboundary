@@ -9,10 +9,38 @@
 
 ### Added
 
+- 天地图官方行政区划源 `tianditu`：CLI / MCP / SDK 接入，需 `TIANDITU_TOKEN`；用系统
+  `curl` 传输绕过 WAF，token 不写入 manifest；CGCS2000 与 WGS84 差异 <1 m。
+- 几何精度画像 `processing.precision` 与质量检查 `geometry.precision`：记录顶点数、
+  平均段长、最长段、面积与最粗要素；最粗要素平均边长 > 5 km 触发 WARN。
+- 绘图脚本新增 `--jiangsu-shp` / `--jiangsu-city-shp`；江苏边界优先本地官方 SHP、
+  天地图官方，其次 Natural Earth 10m，最后 geoBoundaries。
 - `tests/live/test_live_wkls.py`：真实 wkls/Overture 区域解析与多边形获取的 live 验证。
+- `tests/unit/test_precision_tianditu.py` 覆盖自定义投影与字符串索引；`test_map_render_layers.py`
+  增加坏缓存、截断 OSM 缓存与双文件名来源注记的回归断言。
 
 ### Fixed
 
+- 江苏省界默认使用 geoBoundaries CHN ADM1（上游约 110 顶点、平均段长 20 km、面积
+  97,815 km²，simplified 与 full 几乎相同）；现改用官方源并记录精度，不再把
+  variant=full 当作精度修复。
+- 地图渲染统一规则：河流/湖泊裁剪到区域边界（江苏按省界、青藏高原 15 km 缓冲），
+  不再越界形成“第二套边界线”；行政区边界已含海岸线时不再叠加异源 Natural Earth
+  海岸线；城市注记按点位自动避让，并同时避开河流与已有注记。江苏图取消省界外
+  白底渐隐，补充黄淮/江淮/里下河/沿江/太湖平原、宁镇/茅山/宜溧/云台山地貌注记，
+  以及黄海、邻省、长江/淮河注记与邻省界。Natural Earth 10m 长江要素止于镇江，
+  下游改用 OpenStreetMap（ODbL）补齐并缓存；江苏城市点用官方地级市面校正。新增
+  `tests/unit/test_map_render_layers.py` 覆盖裁剪、点位校正与标注避让。
+- 几何精度：自定义投影（`to_epsg()` 为 None）按 `is_geographic` 重投影，避免 NaN 段长被
+  质量门禁当作通过；GeoParquet 的字符串索引不再因 `int(index)` 崩溃。
+- 天地图缓存：metadata 非字典或 boundary 为空时视为无效缓存并回退，不再中止整幅制图。
+- OSM 水系：淮河缓存要求覆盖注记经度；裁剪后为空则隐藏注记与 OSM 署名；长江注记按
+  实际绘制隐藏；OSM 署名写入 `map_metadata.json` 不再依赖 source_note 开关。
+- 江苏图注记：云台山移至山体、宁镇山脉/宜溧山地避开地级市界；来源注记按实际来源
+  写明（城镇坐标内置并经地级市面校正、邻省界 geoBoundaries）；邻省界掩膜注释改为
+  50 km 及依据；删除未使用的 Natural Earth 海岸线配置。
+- 文档一致性：CLI/MCP 的 `region_ref` 说明、source-selection 层级、本地 SHP 导出说明、
+  maps README 图层清单与实现对齐。
 - CI 触发条件：`.github/workflows/ci.yml` 改为监听所有分支，修复默认分支
   `claude/cranky-nash-5d1c91` 上 push 不触发 Actions 的问题。
 - `live-sources` 工作流增加 30 分钟 job 超时，避免外部数据源挂起时无限等待。

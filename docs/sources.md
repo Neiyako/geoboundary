@@ -9,6 +9,7 @@
 | `wkls` | country / dependency / region / county / localadmin / locality | GeoJSON | `overture` | ODbL 1.0 + CC BY 4.0（义务并集，share-alike） | Overture release（自动检测或 `WKLS_OVERTURE_VERSION` 固定） |
 | `osm` | `admin_level=2..12`（按查询实际返回） | GeoJSON | `osm` | ODbL 1.0（share-alike） | live OSM，每次查询当前数据 |
 | `cgaz` | ADM0–ADM2 | zip（内部 GeoJSON/GPKG/SHP） | 无 | 复合数据，无 per-composite license；义务为组成记录许可并集 | main 分支未固定 release；下载哈希写入 lockfile |
+| `tianditu` | ADM0–ADM3（按名称查询） | GeoJSON（WKT 边界） | 无（需 `TIANDITU_TOKEN`） | 天地图服务条款；导出前人工复核 | live 天地图 v2 API |
 
 ## 1. geoBoundaries
 
@@ -116,3 +117,29 @@
 - 多许可输出取义务并集，`attribution` 去重保留，`share_alike` / `must_indicate_changes` 任一为真即整体为真。
 
 导出细节见 [api.md](api.md) 的 `export_boundary` 与 [troubleshooting.md](troubleshooting.md) 的许可阻断条目。
+
+## 9. 天地图（官方）与几何精度
+
+- 适配器：`src/geoboundary/sources/tianditu.py`；`source="tianditu"`，`region_ref` 传行政区名称（如 `江苏省`）。
+- 需要 `TIANDITU_TOKEN`（在 <https://console.tianditu.gov.cn/api/key> 申请）。未配置时报
+  `missing_config`，不回退到其他源，避免静默降低精度。
+- 天地图 WAF 会拒绝 Python 的 TLS 指纹（HTTP 418）；默认使用系统 `curl` 传输，token 经
+  stdin 配置传入，不写入 manifest。没有 curl 时报 `missing_tool`。
+- 坐标系为 CGCS2000，与 WGS84 差异小于 1 m，按 EPSG:4326 记录并在 manifest 注明。
+- 许可：天地图服务条款；许可证据保持 unknown，`export_boundary` 默认阻断，需人工复核后确认。
+- 精度画像：fetch 与 validate 都会记录 `processing.precision` / `geometry.precision`：
+  顶点数、平均段长、最长段、面积、最粗要素；最粗要素平均边长超过 5 km 时 WARN。
+- 江苏实例（2026-12-05 实测）：
+
+  | 来源 | 顶点 | 平均段长 | 面积 |
+  |---|---|---|---|
+  | geoBoundaries CHN ADM1（simplified / full） | 110 / 111 | 20.2 km | 97,815 km² |
+  | Natural Earth 10m ADM1 | 1,441 | 1.97 km | 100,091 km² |
+  | 天地图官方（江苏省） | 1,148 | 2.41 km | 102,737 km² |
+
+- 中国制图优先顺序：本地官方 SHP（国家基础地理信息中心 1:100 万 BOUA）> 天地图官方 >
+  Natural Earth 10m > geoBoundaries。国家基础地理信息中心的 SHP 需实名登录
+  <https://www.webmap.cn/> 下载；仓库不自带该数据。
+- 本地官方 SHP 可直接用 `validate_boundary` 读取；`export_boundary` 需要数据集 manifest，
+  原始 SHP 不属于 fetch 产物，需先转成 GeoJSON/GeoPackage 并走 `fetch` 或手工 manifest。
+  绘图脚本支持 `--jiangsu-shp` 与 `--jiangsu-city-shp`，优先于任何在线源。

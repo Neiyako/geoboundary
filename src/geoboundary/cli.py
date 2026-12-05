@@ -54,6 +54,7 @@ from .sources.cgaz import CgazSource, normalize_cgaz_adm
 from .sources.geoboundaries import GeoBoundariesSource, normalize_adm, normalize_iso3
 from .sources.naturalearth import NaturalEarthSource
 from .sources.osm import OsmSource
+from .sources.tianditu import TiandituSource
 from .sources.wkls import WklsSource
 
 CGAZ_GLOBAL_REFS = frozenset({"global", "all", "world", "*"})
@@ -135,10 +136,10 @@ def _errors(json_output: bool) -> Iterator[None]:
 @app.command()
 def fetch(
     region_ref: str = typer.Argument(
-        ..., help="ISO3、ISO3:ADMx、global（CGAZ）或 wkls Overture id"
+        ..., help="ISO3、ISO3:ADMx、global（CGAZ）、wkls Overture id 或中文行政区名（tianditu）"
     ),
     source: str = typer.Option(
-        "geoboundaries", "--source", "-s", help="geoboundaries|naturalearth|wkls|osm|cgaz"
+        "geoboundaries", "--source", "-s", help="geoboundaries|naturalearth|wkls|osm|cgaz|tianditu"
     ),
     level: str = typer.Option("ADM1", "--level", help="ADM0–ADM5；CGAZ 仅 ADM0–ADM2"),
     variant: str = typer.Option(
@@ -262,6 +263,10 @@ def _fetch_parameters(
         raise ValidationInputError(
             "geoBoundaries 不支持 bbox 裁剪；请改用 --source naturalearth",
         )
+    elif source_id == "tianditu" and parameters["bbox"] is not None:
+        raise ValidationInputError(
+            "天地图按行政区名称获取，不支持 bbox 裁剪",
+        )
     return parameters
 
 
@@ -317,6 +322,8 @@ def _adapter_for(source_id: str) -> Any:
         return OsmSource()
     if source_id == "cgaz":
         return CgazSource()
+    if source_id == "tianditu":
+        return TiandituSource()
     raise ValidationInputError(f"未知数据源 {source_id!r}")
 
 
@@ -344,6 +351,8 @@ def _run_fetch(
         if source_id == "wkls":
             return adapter.fetch(str(parameters["region_ref"]), output_dir=destination)
         if source_id == "osm":
+            return adapter.fetch(str(parameters["region_ref"]), output_dir=destination)
+        if source_id == "tianditu":
             return adapter.fetch(str(parameters["region_ref"]), output_dir=destination)
         iso3, adm = _parse_region_ref(
             str(parameters["region_ref"]), str(parameters["level"])

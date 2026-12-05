@@ -37,8 +37,8 @@ geoboundary fetch REGION_REF [OPTIONS]
 
 | 名称 | 类型 | 默认 | 说明 |
 |---|---|---|---|
-| `REGION_REF` | 位置参数，必填 | — | ISO3、ISO3:ADMx、`global`（CGAZ）或 wkls Overture id |
-| `--source` / `-s` | string | `geoboundaries` | `geoboundaries|naturalearth|wkls|osm|cgaz`；`overture`/`overture-wkls` 归一化为 `wkls` |
+| `REGION_REF` | 位置参数，必填 | — | ISO3、ISO3:ADMx、`global`（CGAZ）、wkls Overture id 或中文行政区名（tianditu） |
+| `--source` / `-s` | string | `geoboundaries` | `geoboundaries|naturalearth|wkls|osm|cgaz|tianditu`；`overture`/`overture-wkls` 归一化为 `wkls` |
 | `--level` | string | `ADM1` | ADM0–ADM5；CGAZ 仅 ADM0–ADM2 |
 | `--variant` | string | `simplified` | geoBoundaries：`simplified|full` |
 | `--scale` | string | `10m` | Natural Earth：`10m|50m|110m` |

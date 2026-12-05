@@ -32,6 +32,8 @@ description: 当需要验收边界文件质量、解释 QualityReport、处理�
    - `parts` / `holes`：确认多部件与空洞数量；空洞不得被填充；
    - `make_valid_applied > 0`：说明上游几何无效，已修复；保留原哈希/修复记录；
    - `empty_after > 0`：停止交付，检查是否丢失几何。
+   - `processing.precision` / `geometry.precision`：核对顶点数、平均段长、最粗要素与
+     面积；最粗要素平均边长 > 5 km 时说明源可能被过度简化，制图前换源或做跨源对比。
 5. **与 manifest 对齐**：`feature_count`、`bbox`、`sha256` 必须与 manifest 一致；不一致视为不可复现，先查文件是否被修改。
 6. **导出前**：质量未通过时不要调用 `export_boundary`；用户坚持导出时，明确记录质量结论与未验证项。
 
@@ -42,3 +44,5 @@ description: 当需要验收边界文件质量、解释 QualityReport、处理�
 - 不自动修复；修复必须由用户明确要求，并保留原文件哈希、方法、前后面积/类型变化。
 - 不把空几何、centroid 或 bbox 当作边界交付。
 - 不虚构检查项、阈值或证据；只报告 `validate_boundary` 实际返回的内容。
+- 粗几何（平均段长 > 5 km）的 warn 必须披露；`passed_with_warnings` 不等于可制图。
+- 不把 `variant=full` 当作精度保证：需看 `processing.precision` 或跨源对比。

@@ -24,6 +24,7 @@ from ..models import (
     summarize_checks,
     utc_now,
 )
+from ..precision import MAX_MEAN_SEGMENT_KM, profile_geometry
 
 _GEOMETRY_TYPES = {"Polygon", "MultiPolygon"}
 _STATUS_MAP = {
@@ -91,6 +92,8 @@ def validate_dataset(dataset_path: str | Path, *, profile: str | None = None) ->
                 evidence="; ".join(repair_notes[:5]),
             )
         )
+    if not any(check.check_id == "geometry.precision" for check in checks):
+        checks.append(_precision_check(frame, len(frame)))
     verdict = derive_verdict(checks)
     return QualityReport(
         dataset_path=str(data_path),
@@ -498,6 +501,46 @@ def _load_repairs(path: Path, data_path: Path) -> tuple[list[RepairRecord], list
     return repairs, notes
 
 
+def _precision_check(frame: gpd.GeoDataFrame, feature_count: int) -> QualityCheck:
+    sample = frame if feature_count <= 5000 else frame.iloc[:2000]
+    precision = profile_geometry(sample)
+    coarse_km = precision.get("max_feature_mean_segment_km")
+    if precision.get("vertices"):
+        status = (
+            CheckStatus.WARN
+            if coarse_km is not None and coarse_km > MAX_MEAN_SEGMENT_KM
+            else CheckStatus.PASS
+        )
+        message = (
+            f"最粗要素平均边长 {coarse_km} km（阈值 {MAX_MEAN_SEGMENT_KM} km）；"
+            f"顶点 {precision['vertices']}，要素 {precision['features']}"
+        )
+        if feature_count > 5000:
+            message += "（仅抽样前 2000 个要素）"
+        evidence = "; ".join(
+            f"{item['name'] or item['index']}: {item['mean_segment_km']} km"
+            for item in precision.get("coarse_features", [])
+        ) or None
+    else:
+        status = CheckStatus.WARN
+        message = "没有可评估的面几何，无法计算边界精度"
+        evidence = None
+    return QualityCheck(
+        check_id="geometry.precision",
+        category="geometry",
+        status=status,
+        message=message,
+        threshold=f"最粗要素平均边长 ≤ {MAX_MEAN_SEGMENT_KM} km",
+        observed={
+            "vertices": precision.get("vertices"),
+            "mean_segment_km": precision.get("mean_segment_km"),
+            "max_feature_mean_segment_km": coarse_km,
+            "coarse_features": precision.get("coarse_features", []),
+        },
+        evidence=evidence,
+    )
+
+
 def _builtin_checks(frame: gpd.GeoDataFrame) -> list[QualityCheck]:
     checks: list[QualityCheck] = []
     feature_count = len(frame)
@@ -606,6 +649,8 @@ def _builtin_checks(frame: gpd.GeoDataFrame) -> list[QualityCheck]:
             observed=duplicate_count,
         )
     )
+
+    checks.append(_precision_check(frame, feature_count))
 
     attribute_columns = [column for column in frame.columns if column != frame.geometry.name]
     checks.append(

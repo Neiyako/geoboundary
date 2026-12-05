@@ -30,6 +30,7 @@ from ..models import (
     LicenseEvidence,
     utc_now,
 )
+from ..precision import profile_geometry
 from ..security import safe_extract_zip
 from .geoboundaries import normalize_adm, normalize_iso3
 
@@ -329,6 +330,7 @@ class NaturalEarthSource:
                 "file_sha256": spec.sha256,
                 "matched_features": matched_feature_count,
                 "clip_dropped": clip_dropped,
+                "precision": profile_geometry(frame),
             },
             provenance=provenance,
             quality=None,

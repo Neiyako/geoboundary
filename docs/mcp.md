@@ -57,10 +57,10 @@
 
 | 参数 | 类型 | 默认 | 说明 |
 |---|---|---|---|
-| `region_ref` | string | 必填 | `ISO3` 或 `ISO3:ADMx`；wkls 用候选 `path`（含 UUID）；OSM 用 place |
+| `region_ref` | string | 必填 | `ISO3` 或 `ISO3:ADMx`；wkls 用候选 `path`（含 UUID）；OSM 用 place；tianditu 用中文行政区名（如 `江苏省`） |
 | `level` | string | `"ADM1"` | geoBoundaries `ADM0`–`ADM5`；Natural Earth `ADM0/ADM1`；CGAZ `ADM0/ADM1/ADM2` |
 | `variant` | string | `"simplified"` | 仅 geoBoundaries 使用：`simplified` / `full` |
-| `source` | string | `"geoboundaries"` | `geoboundaries` / `naturalearth` / `wkls` / `osm` / `cgaz` |
+| `source` | string | `"geoboundaries"` | `geoboundaries` / `naturalearth` / `wkls` / `osm` / `cgaz` / `tianditu` |
 | `scale` | string | `"10m"` | 仅 Natural Earth：`10m` / `50m` / `110m` |
 | `bbox` | number[] \| null | `null` | 仅 Natural Earth 支持 AOI 裁剪 |
 | `output_dir` | string \| null | `null` | 自定义 dataset 根目录；默认 `~/.geoboundary/datasets` |

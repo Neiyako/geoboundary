@@ -6,8 +6,18 @@
       "name": "geoBoundaries",
       "provider": "William & Mary geoLab",
       "coverage": "全球行政边界；逐条记录覆盖范围不同",
-      "levels": ["ADM0", "ADM1", "ADM2", "ADM3", "ADM4", "ADM5"],
-      "variants": ["simplified", "full"],
+      "levels": [
+        "ADM0",
+        "ADM1",
+        "ADM2",
+        "ADM3",
+        "ADM4",
+        "ADM5"
+      ],
+      "variants": [
+        "simplified",
+        "full"
+      ],
       "endpoint": "https://www.geoboundaries.org",
       "license": "逐条记录；gbOpen 为 CC BY 4.0 / ODbL（catalog 实测 24 种许可字符串）",
       "attribution": "geoBoundaries (https://www.geoboundaries.org/)",
@@ -21,8 +31,15 @@
       "name": "Natural Earth",
       "provider": "Natural Earth (naciscdn.org)",
       "coverage": "全球文化矢量；ADM0 覆盖 10m/50m/110m，ADM1 10m 覆盖 251 个国家和地区（50m/110m 仅部分国家）",
-      "levels": ["ADM0", "ADM1"],
-      "variants": ["10m", "50m", "110m"],
+      "levels": [
+        "ADM0",
+        "ADM1"
+      ],
+      "variants": [
+        "10m",
+        "50m",
+        "110m"
+      ],
       "endpoint": "https://naciscdn.org/naturalearth/5.1.2/",
       "license": "Public Domain",
       "attribution": "Made with Natural Earth. Free vector and raster map data @ naturalearthdata.com.",
@@ -36,8 +53,17 @@
       "name": "Overture Maps Divisions (wkls)",
       "provider": "Overture Maps Foundation via wkls",
       "coverage": "全球行政单元：country / region / county / locality；本地元数据可离线搜索",
-      "levels": ["country", "dependency", "region", "county", "localadmin", "locality"],
-      "variants": ["geojson"],
+      "levels": [
+        "country",
+        "dependency",
+        "region",
+        "county",
+        "localadmin",
+        "locality"
+      ],
+      "variants": [
+        "geojson"
+      ],
       "endpoint": "https://overturemaps.org/",
       "license": "ODbL 1.0 + CC BY 4.0（按 Divisions 来源并集；ODbL share-alike）",
       "attribution": "© OpenStreetMap contributors (ODbL 1.0); Overture Maps Foundation; geoBoundaries, Esri Community Maps, LINZ (CC BY 4.0)",
@@ -51,8 +77,12 @@
       "name": "OpenStreetMap administrative boundaries (osmnx)",
       "provider": "OpenStreetMap contributors via osmnx / Nominatim / Overpass",
       "coverage": "全球 OSM 行政边界；按 place 与 admin_level 查询",
-      "levels": ["admin_level=2..12"],
-      "variants": ["geojson"],
+      "levels": [
+        "admin_level=2..12"
+      ],
+      "variants": [
+        "geojson"
+      ],
       "endpoint": "https://www.openstreetmap.org/",
       "license": "Open Database License (ODbL) 1.0",
       "attribution": "© OpenStreetMap contributors",
@@ -66,8 +96,14 @@
       "name": "geoBoundaries CGAZ composite",
       "provider": "William & Mary geoLab",
       "coverage": "全球复合行政边界 ADM0–ADM2；单文件 100–550MB",
-      "levels": ["ADM0", "ADM1", "ADM2"],
-      "variants": ["zip"],
+      "levels": [
+        "ADM0",
+        "ADM1",
+        "ADM2"
+      ],
+      "variants": [
+        "zip"
+      ],
       "endpoint": "https://github.com/wmgeolab/geoBoundaries/raw/main/releaseData/CGAZ/",
       "license": "复合数据：无 per-composite metadata；义务为各组成记录许可的并集，不能宣称单一许可",
       "attribution": "geoBoundaries CGAZ (https://www.geoboundaries.org/); component records retain their own licenses",
@@ -75,6 +111,28 @@
       "freshness": "main 分支（未固定 release）；下载哈希写入 lockfile",
       "status": "active",
       "notes": "大文件必须异步 job；许可未知，export_boundary 默认阻断，需人工复核组成记录许可。"
+    },
+    {
+      "id": "tianditu",
+      "name": "天地图·国家地理信息公共服务平台（官方）",
+      "provider": "自然资源部 国家基础地理信息中心 / 天地图",
+      "coverage": "中国省、市、县行政区划；按名称或行政区划代码查询",
+      "levels": [
+        "ADM0",
+        "ADM1",
+        "ADM2",
+        "ADM3"
+      ],
+      "variants": [
+        "geojson"
+      ],
+      "endpoint": "https://api.tianditu.gov.cn/v2/administrative",
+      "license": "天地图服务条款；使用与再分发须遵守平台条款，导出前需人工复核",
+      "attribution": "天地图·国家地理信息公共服务平台（自然资源部）",
+      "authority": "国家地理信息公共服务平台（官方）；中国制图优先来源",
+      "freshness": "live 天地图 v2 API（每次查询当前数据）",
+      "status": "active",
+      "notes": "需要环境变量 TIANDITU_TOKEN；CGCS2000 与 WGS84 差异小于 1 m；官方边界应优先于商业/众包汇编，并与国家基础地理信息中心 1:100 万 SHP 交叉核对。"
     }
   ]
 }

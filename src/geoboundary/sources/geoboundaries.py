@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import geopandas as gpd
 import httpx
 from shapely.geometry import shape
 
@@ -34,6 +35,7 @@ from ..models import (
     LicenseEvidence,
     utc_now,
 )
+from ..precision import profile_geometry
 
 CATALOG_URL = "https://www.geoboundaries.org/api/catalog/current/boundaries"
 METADATA_URL = "https://www.geoboundaries.org/api/current/gbOpen/{iso3}/{adm}/"
@@ -363,6 +365,12 @@ class GeoBoundariesSource:
             )
 
         dataset_id = f"geoboundaries-{iso3}-{adm}-{cached.sha256[:12]}"
+        try:
+            frame = gpd.GeoDataFrame.from_features(features, crs="EPSG:4326")
+            precision = profile_geometry(frame)
+        except Exception as exc:  # 画像失败不阻断交付，但必须留下证据
+            precision = None
+            warnings.append(f"几何精度画像计算失败：{exc}")
         root = Path(output_dir).expanduser() if output_dir else self.dataset_root
         dataset_dir = root / dataset_id
         dataset_dir.mkdir(parents=True, exist_ok=True)
@@ -426,6 +434,7 @@ class GeoBoundariesSource:
                 "variant": variant,
                 "download_url": download_url,
                 "metadata_url": metadata_url,
+                "precision": precision,
             },
             provenance=provenance,
             quality=None,

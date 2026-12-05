@@ -283,6 +283,10 @@ class GeoBoundary:
             raise ValidationInputError(
                 "Natural Earth 不使用 variant；请改用 scale=10m/50m/110m",
             )
+        if source_id == "tianditu" and bbox is not None:
+            raise ValidationInputError(
+                "天地图按行政区名称获取，不支持 bbox 裁剪",
+            )
         destination = (
             Path(output_dir).expanduser() if output_dir is not None else None
         )
@@ -317,6 +321,8 @@ class GeoBoundary:
                 osm_ref=osm_ref or candidate.id,
                 output_dir=destination,
             )
+        elif source_id == "tianditu":
+            result = adapter.fetch(candidate.name, output_dir=destination)
         else:  # cgaz：全球复合数据，region 只用于满足统一签名
             result = adapter.fetch(level, output_dir=destination)
         return BoundaryDataset(result)
@@ -445,6 +451,10 @@ def _create_adapter(source_id: str, dataset_root: Path | None) -> Any:
         from .sources.osm import OsmSource
 
         return OsmSource(dataset_root=dataset_root)
+    if source_id == "tianditu":
+        from .sources.tianditu import TiandituSource
+
+        return TiandituSource(dataset_root=dataset_root)
     from .sources.cgaz import CgazSource
 
     return CgazSource(dataset_root=dataset_root)

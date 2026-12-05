@@ -30,6 +30,7 @@ from .sources.geoboundaries import (
 )
 from .sources.naturalearth import NaturalEarthSource
 from .sources.osm import OsmSource
+from .sources.tianditu import TiandituSource
 from .sources.wkls import WklsSource
 
 _CGAZ_GLOBAL_REFS = frozenset({"global", "all", "world", "*"})
@@ -95,6 +96,8 @@ def build_server(
                 adapters[source_id] = OsmSource()
             elif source_id == "cgaz":
                 adapters[source_id] = CgazSource()
+            elif source_id == "tianditu":
+                adapters[source_id] = TiandituSource()
             else:
                 raise ValidationInputError(
                     f"未知数据源 {source_id!r}",
@@ -163,6 +166,10 @@ def build_server(
             raise ValidationInputError(
                 "geoBoundaries 不支持 bbox 裁剪；请改用 source='naturalearth'",
             )
+        elif source_id == "tianditu" and bbox is not None:
+            raise ValidationInputError(
+                "天地图按行政区名称获取，不支持 bbox 裁剪",
+            )
         return parameters
 
     def run_fetch(
@@ -194,6 +201,11 @@ def build_server(
                 str(parameters["region_ref"]),
                 osm_ref=parameters.get("osm_ref"),
                 admin_level=parameters.get("admin_level"),
+                output_dir=destination,
+            )
+        elif source_id == "tianditu":
+            result = adapter.fetch(
+                str(parameters["region_ref"]),
                 output_dir=destination,
             )
         else:
