@@ -14,6 +14,8 @@
 - `CHN_ADM1/metadata.json`、`CHN_ADM1/boundary.geojson`
 - `FRA_ADM2/metadata.json`、`FRA_ADM2/boundary.geojson`
 - `catalog.json`：裁剪后的 catalog，包含 SEN/CHN/FRA 与歧义测试国家（GIN/GNB/GNQ/PNG）。
+  其中 osm-boundaries 的 `apiKey` 是上游 catalog 的公开下载链接字段，不是本项目凭据；
+  测试不调用该 URL。
 - `fixtures.json`：每个 fixture 的源 URL、许可、要素数与 SHA-256。
 
 ## 归属

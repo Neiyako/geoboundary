@@ -247,8 +247,9 @@ GEOBOUNDARY_LIVE=1 uv run pytest -q -rs tests/live -m live
 
 M6（生产加固）结论 **PASS**，M5 **CONDITIONAL_PASS**，M4/M3 **PASS**，M2
 **CONDITIONAL_PASS**。验收证据在 `docs/architecture/`，变更记录在
-[CHANGELOG.md](CHANGELOG.md)，发布操作记录在 [worklog.md](docs/worklog.md)。版本号遵循
-语义化版本；tag 为 `v*`，release 工作流构建 wheel/sdist 并发布 GitHub Release。
+[CHANGELOG.md](CHANGELOG.md)，发布操作记录在 [worklog.md](docs/worklog.md)。当前版本
+[v0.6.0](https://github.com/Neiyako/geoboundary/releases/tag/v0.6.0)；版本号遵循语义化版本，
+tag 为 `v*`，release 工作流构建 wheel/sdist 并发布 GitHub Release。
 
 ## 许可
 

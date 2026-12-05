@@ -7,6 +7,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- 发布工作流：`uv build` 会在 `dist/` 写入 `.gitignore`，原 `files: dist/*` 会把它作为
+  `default.gitignore` 资产上传；改为只上传 `*.whl` 与 `*.tar.gz`，并删除 v0.6.0 的误传资产。
+
 ## [0.6.0] - 2026-12-05
 
 公开发布工程：MIT 许可、多端适配、精度证据、agent 部署文档与真实图像 README。

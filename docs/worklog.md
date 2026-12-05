@@ -27,6 +27,7 @@ MIT 许可与 CHANGELOG、真实图像 README、agent 部署提示词与协议�
 | `5a900fd` | Windows CI 修复：跳过依赖 `os.geteuid` 的 chmod 测试 |
 | `a48c2cc` | Windows CI 修复：示例子进程 UTF-8、技能路径分隔符归一化 |
 | `8ffd166` | Windows CI 修复：父进程按 UTF-8 解码子进程输出 |
+| `be7b610` | 记录三平台 CI 结果（run `47501051044`，6/6） |
 
 ## 初始化与修复
 
@@ -80,10 +81,19 @@ Natural Earth 为 29.317°N，不含藏南。结论与限制见 [precision.md](p
 
 | 步骤 | 状态 |
 |---|---|
-| 推送 `main` | PASS（`latest-remote` → `origin/main`，最终 `8ffd166`） |
+| 推送 `main` | PASS（`latest-remote` → `origin/main`，最终 `be7b610`） |
 | 三平台 CI（Ubuntu/macOS/Windows × 3.12/3.13） | PASS（run `47501051044`，6/6） |
-| `v0.6.0` annotated tag | NOT_RUN |
-| GitHub Release（wheel/sdist） | NOT_RUN |
-| 仓库转 public、默认分支 `main` | NOT_RUN；默认分支已切到 `main`，可见性仍为 PRIVATE |
+| `v0.6.0` annotated tag | PASS（tag `v0.6.0`） |
+| GitHub Release（wheel/sdist） | PASS（run `47501250156`；<https://github.com/Neiyako/geoboundary/releases/tag/v0.6.0>） |
+| 仓库转 public、默认分支 `main` | PASS（2026-12-05；visibility PUBLIC，default branch `main`） |
+
+## 发布后修正
+
+- `uv build` 会在 `dist/` 写入内容为 `*` 的 `.gitignore`；release 工作流原用
+  `files: dist/*`，把它作为 `default.gitignore` 资产上传。已从 v0.6.0 release 删除该资产，
+  并把工作流改为只上传 `dist/*.whl` 与 `dist/*.tar.gz`。
+- `tests/fixtures/geoboundaries/catalog.json` 中的 `osm-boundaries` `apiKey` 是上游公开
+  catalog 字段，不是本项目凭据；测试不调用该 URL，已在 fixture README 注明。
+
 
 > 本文件的“NOT_RUN”在对应步骤完成后更新；不得预先写成通过。

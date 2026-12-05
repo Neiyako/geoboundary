@@ -20,8 +20,8 @@ GeoBoundary 是面向 agent 的边界数据组合层：解析区域、获取边�
 | R6 | 写好 CHANGELOG | 0.6.0 变更、修复、发布说明完整 | `CHANGELOG.md` | PASS |
 | R7 | README 使用真实图像 | 四幅实际渲染地图入库并在 README 展示 | `docs/images/*.jpg`（由 `maps/out/*.png` 转换） | PASS |
 | R8 | Agent 部署提示词与协议 | 部署配置、系统提示词、运行时协议可直接使用 | `AGENTS.md`、`agents/system-prompt.md`、`docs/agent-deployment.md`、`docs/agent-protocol.md` | PASS |
-| R9 | tags 与 release | 打 `v0.6.0` tag，release 工作流产出 wheel/sdist 并发布 | 待推送后记录 | NOT_RUN |
-| R10 | 推送远端、公开并发布 | `main` 为默认分支；仓库 public；GitHub Release 可见 | 待执行后记录 | NOT_RUN |
+| R9 | tags 与 release | 打 `v0.6.0` tag，release 工作流产出 wheel/sdist 并发布 | [v0.6.0 release](https://github.com/Neiyako/geoboundary/releases/tag/v0.6.0)；workflow run `47501250156`；wheel 127,300 B、sdist 1,424,997 B | PASS |
+| R10 | 推送远端、公开并发布 | `main` 为默认分支；仓库 public；GitHub Release 可见 | `origin/main` 至 `be7b610`；visibility PUBLIC（2026-12-05）；release URL 同上 | PASS |
 
 ## 精度要求
 
