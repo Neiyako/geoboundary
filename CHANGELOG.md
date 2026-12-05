@@ -5,6 +5,25 @@
 验收结论沿用 `docs/architecture/` 的定义：`NOT_RUN`、`CONDITIONAL_PASS` 不写成已完成。
 仓库当前没有带注释的 git tag；以下日期均取自 2026-12-04 的里程碑记录，未虚构更早日期。
 
+## [Unreleased]
+
+### Added
+
+- `tests/live/test_live_wkls.py`：真实 wkls/Overture 区域解析与多边形获取的 live 验证。
+
+### Fixed
+
+- CI 触发条件：`.github/workflows/ci.yml` 改为监听所有分支，修复默认分支
+  `claude/cranky-nash-5d1c91` 上 push 不触发 Actions 的问题。
+- `live-sources` 工作流增加 30 分钟 job 超时，避免外部数据源挂起时无限等待。
+
+### Notes
+
+- 2026-12-05 收尾 M6 两条 MINOR finding：GitHub Actions 真实运行两次成功
+  （3.12/3.13 全步骤）；`live-sources` 三个 live 测试全过，含 wkls 实时几何。
+  M6 判定仍为 PASS，证据见 `docs/architecture/evidence/m6-github-actions.txt`
+  与 `m6-wkls-live.txt`。
+
 ## [0.5.0] - 2026-12-04
 
 M5（生态与发布）：在不扩大核心的前提下提供人类与科研生态入口。

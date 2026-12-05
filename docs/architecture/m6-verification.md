@@ -3,6 +3,8 @@
 > 日期：2026-12-04 · 结论：**PASS**（M6 六项门槛均有已执行证据；范围按
 > `docs/research/recommended-roadmap.md` §7 的本会话假定）
 > 判定文件：`docs/architecture/m6-verdict.json`（`verify_verdict.py` rc=0）。
+> 2026-12-05 收尾：F1（GitHub Actions 实跑）与 F2（wkls 实时几何）均已执行并关闭，
+> 证据见 `evidence/m6-github-actions.txt` 与 `evidence/m6-wkls-live.txt`。
 
 ## 1. 真实数据验收
 
@@ -78,8 +80,8 @@ README 状态、CHANGELOG（含已解决的 sdist 打包问题）、`docs/cli.md
 
 | 项 | 状态 | 说明 |
 |---|---|---|
-| GitHub Actions 实跑 | `NOT_RUN` | 未 push；本地执行了 workflow 中的同一组命令 |
-| wkls 实时几何 | `NOT_RUN` | M2 遗留项，超过 10 分钟无返回；离线 fake 覆盖 |
+| GitHub Actions 实跑 | `EXECUTED` / PASS | `ci.yml` 改为触发所有分支后，run 47472350597 与 47473388261 均 success，3.12/3.13 全步骤通过 |
+| wkls 实时几何 | `EXECUTED` / PASS | `live-sources` run 47473437349 success，`3 passed in 37.93s`（含 wkls）；本机 sedonadb 访问 Overture S3 挂起，属本机环境限制 |
 | 断点续跑 | `NOT_SUPPORTED` | 重启后作业标记 failed/interrupted，需重新提交 |
 | 性能 SLA | `NOT_APPLICABLE` | 只记录单机数字，不承诺时限 |
 | 全量国家跨源扫描 | `NOT_RUN` | live 只验证 SEN 单国子集 |
@@ -88,4 +90,5 @@ README 状态、CHANGELOG（含已解决的 sdist 打包问题）、`docs/cli.md
 
 M6 六项门槛——真实数据验收、性能记录、端到端离线集成、作业可靠性、安全/许可复核、
 文档一致性——均已执行并留下证据文件；真实 CGAZ ADM1/ADM0 下载与 SEN 跨源对比可复现。
-未执行项均为非 M6 门槛或已声明的产品限制，因此结论为 **PASS**。
+2026-12-05 追加的两项收尾（GitHub Actions 真实运行、wkls 实时几何）同样以
+`EXECUTED` 证据关闭。未执行项均为非 M6 门槛或已声明的产品限制，因此结论为 **PASS**。

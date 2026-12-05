@@ -39,6 +39,18 @@
         "requirement": "README/docs/CLI/MCP 表面交叉检查无缺失、无断链",
         "must": true,
         "method": "EXECUTED"
+      },
+      {
+        "id": "M6-F1",
+        "requirement": "GitHub Actions 真实运行通过（不再以本地复现代替）",
+        "must": false,
+        "method": "EXECUTED"
+      },
+      {
+        "id": "M6-F2",
+        "requirement": "wkls 实时几何在真实网络环境验证",
+        "must": false,
+        "method": "EXECUTED"
       }
     ]
   },
@@ -102,6 +114,26 @@
       "actual": "CLI 9/9, MCP 6/6, broken links none",
       "exit_code": 0,
       "stdout_file": "evidence/m6-docs-consistency.txt"
+    },
+    {
+      "id": "C7",
+      "criterion": "M6-F1",
+      "kind": "EXECUTED",
+      "command": "gh run view 47472350597 --json status,conclusion,jobs; gh run list --limit 4",
+      "expected": "GitHub Actions 真实运行且 3.12/3.13 两个 job 全部通过",
+      "actual": "run 47472350597 与 47473388261 均 success；两个 matrix job 全步骤通过",
+      "exit_code": 0,
+      "stdout_file": "evidence/m6-github-actions.txt"
+    },
+    {
+      "id": "C8",
+      "criterion": "M6-F2",
+      "kind": "EXECUTED",
+      "command": "gh workflow run live-sources --ref claude/cranky-nash-5d1c91",
+      "expected": "tests/live 三个 live 测试全部通过，含 wkls 实时几何",
+      "actual": "run 47473437349 success；3 passed in 37.93s",
+      "exit_code": 0,
+      "stdout_file": "evidence/m6-wkls-live.txt"
     }
   ],
   "findings": [
@@ -109,18 +141,18 @@
       "id": "F1",
       "title": "GitHub Actions 实跑未执行",
       "severity": "MINOR",
-      "status": "OPEN",
+      "status": "RESOLVED",
       "location": ".github/workflows/ci.yml",
-      "evidence": "未 push；本地执行了 workflow 的同一组命令",
+      "evidence": "ci.yml 改为 push 所有分支（bc806d9）；run 47472350597 与 47473388261 均 success，3.12/3.13 全步骤通过；见 evidence/m6-github-actions.txt",
       "confidence": "VERIFIED"
     },
     {
       "id": "F2",
       "title": "wkls 实时几何仍未验证",
       "severity": "MINOR",
-      "status": "OPEN",
+      "status": "RESOLVED",
       "location": "src/geoboundary/sources/wkls.py",
-      "evidence": "M2 遗留 NOT_RUN；离线 fake 覆盖数据结构",
+      "evidence": "新增 tests/live/test_live_wkls.py；live-sources run 47473437349 success，3 passed in 37.93s（含 wkls）；本机 sedonadb S3 挂起记为环境限制；见 evidence/m6-wkls-live.txt",
       "confidence": "VERIFIED"
     }
   ],
@@ -130,22 +162,20 @@
     "离线端到端 fetch→validate→export",
     "作业重启恢复、多进程与 MCP 作业契约",
     "恶意 zip/下载防护与 14 个依赖许可",
-    "CLI 9 命令、MCP 6 工具与相对链接一致性"
+    "CLI 9 命令、MCP 6 工具与相对链接一致性",
+    "GitHub Actions 真实运行（3.12 与 3.13）",
+    "wkls 实时解析与 Overture 多边形获取（GitHub runner）"
   ],
   "unchecked": [
     {
-      "item": "GitHub Actions CI 实跑",
-      "reason": "未 push，无法触发；本地复现 workflow 命令"
-    },
-    {
-      "item": "wkls 实时几何",
-      "reason": "M2 起 NOT_RUN，外部接口长时间无返回"
-    },
-    {
       "item": "全量国家跨源扫描",
       "reason": "live 只做 SEN 单国子集；全量扫描不属于 M6 门槛"
+    },
+    {
+      "item": "本机 wkls 几何读取",
+      "reason": "本机 sedonadb 访问 Overture S3 挂起；同一代码路径已在 GitHub runner 验证"
     }
   ],
-  "residual_risk": "性能数字来自单台机器；真实数据只覆盖 SEN 一国；GitHub Actions 与 wkls 实时接口未验证。",
-  "report_text": "M6 六项门槛均有 EXECUTED 证据：真实网络 3 项通过（226.12s）、1k/5k 基准、离线端到端、作业可靠性与安全回归 101 项、文档一致性 0 缺失。未执行项均为非门槛或已声明限制，结论为 PASS。"
+  "residual_risk": "性能数字来自单台机器；真实数据只覆盖 SEN 一国；wkls 几何仅由 GitHub runner 验证，本机 sedonadb S3 读取不可用。",
+  "report_text": "M6 六项门槛均有 EXECUTED 证据：真实网络 3 项通过（226.12s）、1k/5k 基准、离线端到端、作业可靠性与安全回归 101 项、文档一致性 0 缺失；F1/F2 收尾后，GitHub Actions 真实运行两次成功，live-sources 三个 live 测试全过（含 wkls 实时几何）。结论为 PASS。"
 }

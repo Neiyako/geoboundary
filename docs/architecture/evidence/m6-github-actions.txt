@@ -1,0 +1,43 @@
+# M6 F1 — GitHub Actions 实跑证据
+
+> 采集于 2026-12-05。此文件替代此前「未 push，仅本地复现」的记录。
+
+## 根因
+
+仓库默认分支为 `claude/cranky-nash-5d1c91`，而 `.github/workflows/ci.yml`
+只监听 `push: branches: [main]`。首次 push 后 GitHub 未注册任何 workflow
+（`actions/workflows` 返回 `total_count: 0`），也从未产生 run。
+
+## 修复
+
+提交 `bc806d9 ci: trigger workflows on all branches` 将触发条件改为
+`push: branches: ["**"]`。push 后 GitHub 立即注册 workflow（id 441633469，
+state active）并按 push 触发运行。
+
+## 证据
+
+```text
+$ gh run list --limit 4
+completed  success  test: verify wkls live geometry on GitHub runners  ci  claude/cranky-nash-5d1c91  push  47473388261  38s
+completed  success  ci: trigger workflows on all branches             ci  claude/cranky-nash-5d1c91  push  47472350597  34s
+```
+
+两次真实运行均成功，3.12 与 3.13 两个 matrix job 的所有步骤通过：
+
+```text
+test (3.12): Sync offline test environment / Lint / Type check /
+  Unit, contract and offline integration tests / Schema consistency /
+  Skill references / Dependency license audit / Build wheel and sdist /
+  Verify artifacts exclude datasets and tests  → 全部 success
+test (3.13): 同上 → 全部 success
+```
+
+```text
+$ gh run view 47472350597 --json status,conclusion
+{"conclusion":"success","status":"completed"}
+```
+
+## 结论
+
+F1 由 `NOT_RUN` 转为 **EXECUTED / PASS**。真实 GitHub Actions 运行覆盖了
+本地 workflow 的同一组命令，未再依赖本地替代证据。

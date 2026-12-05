@@ -1,0 +1,47 @@
+# M6 F2 — wkls 实时几何验证证据
+
+> 采集于 2026-12-05。此文件替代 M2 起「NOT_RUN，外部接口长时间无返回」的记录。
+
+## 环境差异
+
+- 本机（macOS）：`wkls` 元数据查询正常（`countries()`、`by_id()` 秒回），
+  但几何读取 `Wkl.geojson()` 经 sedonadb 访问
+  `s3://overturemaps-us-west-2/...` 时挂起（>8 分钟无返回，
+  直连 S3 的 HTTP Range 请求本身返回 206）。判定为本机 sedonadb/S3 客户端
+  环境问题，不是 `geoboundary` 适配器缺陷。
+- GitHub Actions runner（ubuntu-latest）：同一代码路径正常完成。
+
+## 测试
+
+新增 `tests/live/test_live_wkls.py`：
+
+- `WklsSource.resolve("SEN")` 返回国家候选，`path` 为 `wkls.by_id('<uuid>')`。
+- `WklsSource.fetch(...)` 端到端取 Overture 多边形，断言：
+  - `feature_count == 1`、`iso2 == "SN"`、`share_alike is True`；
+  - manifest 与 lockfile 落盘；
+  - GeoJSON 几何为 `Polygon`/`MultiPolygon`、非空、面积 > 0.01；
+  - bbox 落在塞内加尔范围（经度 -18..-11，纬度 12..17）。
+
+## 证据
+
+工作流 `live-sources`（`workflow_dispatch`），run
+[47473437349](https://github.com/Neiyako/geoboundary/actions/runs/47473437349)，
+结论 **success**。日志摘录：
+
+```text
+Sync with optional sources: + wkls==1.4.0
+Live source smoke tests: 3 passed in 37.93s
+```
+
+3 个 live 测试为：
+
+1. `test_live_two_source_sen_adm1`
+2. `test_live_cgaz_adm1_subset_vs_geoboundaries_sen`
+3. `test_live_wkls_resolve_and_fetch_senegal`
+
+无 skipped、无 failed。
+
+## 结论
+
+F2 由 `NOT_RUN` 转为 **EXECUTED / PASS**（在 GitHub runner 环境）。
+本机 sedonadb S3 挂起作为环境限制记录，不折算为通过，也不影响适配器结论。
