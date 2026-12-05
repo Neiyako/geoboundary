@@ -39,6 +39,8 @@
 
 ### Fixed
 
+- Windows CI：跳过依赖 `os.geteuid` 的 chmod 读保护测试；示例子进程统一 UTF-8 编解码；
+  技能路径断言归一化。三平台 6 个 job 全部通过（run `47501051044`）。
 - 干净环境初始化：`uv sync --locked` 会删除未声明的 matplotlib，导致渲染测试导入失败；
   已把 matplotlib 加入 dev 依赖并更新 `uv.lock`；版本断言改为读取 `geoboundary.__version__`。
 - 青藏高原图国界不再使用 Natural Earth（按麦克马洪线绘制、缺失藏南约 9 万 km²）：

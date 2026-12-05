@@ -24,6 +24,9 @@ MIT 许可与 CHANGELOG、真实图像 README、agent 部署提示词与协议�
 | `e2faaf8` | 发布要求、精度证据、`report_precision.py`、本地环境故障排查 |
 | `fef4ea8` | `AGENTS.md`、agent 系统提示词、部署指南、运行时协议、贡献/安全/引用与模板 |
 | `148666e` | 真实地图 README、四张样例图、0.6.0 CHANGELOG |
+| `5a900fd` | Windows CI 修复：跳过依赖 `os.geteuid` 的 chmod 测试 |
+| `a48c2cc` | Windows CI 修复：示例子进程 UTF-8、技能路径分隔符归一化 |
+| `8ffd166` | Windows CI 修复：父进程按 UTF-8 解码子进程输出 |
 
 ## 初始化与修复
 
@@ -35,6 +38,14 @@ MIT 许可与 CHANGELOG、真实图像 README、agent 部署提示词与协议�
 | macOS `UF_HIDDEN` 使 editable `.pth` 被 Python 3.13 跳过 | `ls -lO` 显示 `hidden`；`site.addpackage` 跳过隐藏文件 | `chflags nohidden` / 重命名 `.pth`；写入 `docs/troubleshooting.md` |
 | 版本断言写死 0.5.0 | 升级 0.6.0 后 `test_version_exit_0` 失败 | 改为读取 `geoboundary.__version__` |
 | CI/release 的 heredoc 在 Windows 不可用 | `python - <<'PY'` 依赖 POSIX shell | 抽出 `scripts/check_artifacts.py`，三平台调用 |
+
+## 远端 CI 失败与修复
+
+| 运行 | 失败 | 修复 |
+|---|---|---|
+| `47500659946` | Windows 收集阶段 `os.geteuid()` AttributeError | `5a900fd`：Windows 跳过 chmod 读保护测试 |
+| `47500818635` | Windows 4 failed：3 个示例子进程 `UnicodeEncodeError`，1 个技能路径分隔符断言 | `a48c2cc`、`8ffd166`：子进程 UTF-8 编解码、路径归一化 |
+| `47501051044` | 无；Ubuntu/macOS/Windows × 3.12/3.13 共 6/6 通过 | — |
 
 ## 精度实测
 
@@ -69,10 +80,10 @@ Natural Earth 为 29.317°N，不含藏南。结论与限制见 [precision.md](p
 
 | 步骤 | 状态 |
 |---|---|
-| 推送 `main` | NOT_RUN |
-| 三平台 CI（Ubuntu/macOS/Windows × 3.12/3.13） | NOT_RUN |
+| 推送 `main` | PASS（`latest-remote` → `origin/main`，最终 `8ffd166`） |
+| 三平台 CI（Ubuntu/macOS/Windows × 3.12/3.13） | PASS（run `47501051044`，6/6） |
 | `v0.6.0` annotated tag | NOT_RUN |
 | GitHub Release（wheel/sdist） | NOT_RUN |
-| 仓库转 public、默认分支 `main` | NOT_RUN |
+| 仓库转 public、默认分支 `main` | NOT_RUN；默认分支已切到 `main`，可见性仍为 PRIVATE |
 
 > 本文件的“NOT_RUN”在对应步骤完成后更新；不得预先写成通过。

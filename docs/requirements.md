@@ -12,7 +12,7 @@ GeoBoundary 是面向 agent 的边界数据组合层：解析区域、获取边�
 
 | ID | 要求 | 验收标准 | 证据 | 结论 |
 |---|---|---|---|---|
-| R1 | Windows / macOS / Linux 多端适配 | 三平台 CI 跑通；中文字体、后台进程、curl、路径无平台硬编码 | `.github/workflows/ci.yml` 矩阵；`scripts/render_multielement_maps.py` 字体候选；`src/geoboundary/cli.py` 后台进程参数 | CONDITIONAL_PASS（本地 macOS 318 passed；Windows/Linux 待远端 CI 实跑） |
+| R1 | Windows / macOS / Linux 多端适配 | 三平台 CI 跑通；中文字体、后台进程、curl、路径无平台硬编码 | `.github/workflows/ci.yml` 矩阵；`scripts/render_multielement_maps.py` 字体候选；`src/geoboundary/cli.py` 后台进程参数 | PASS（本地 macOS 318 passed；CI run 47501051044：Ubuntu/macOS/Windows × 3.12/3.13 共 6/6 通过） |
 | R2 | 保存全部工作要求 | 要求、验收标准、证据、结论可追溯 | 本文件 | PASS |
 | R3 | 确认精度 | 精度画像可复现；中国国界合规性有几何证据 | [precision.md](precision.md)、`docs/architecture/evidence/precision-2026-12-05.json` | PASS |
 | R4 | 初始化与开发痕迹清楚 | 固定依赖、版本、锁文件、贡献指南、ADR、提交历史 | `uv.lock`、`pyproject.toml` 0.6.0、`CONTRIBUTING.md`、ADR-001/002/003 | PASS |
