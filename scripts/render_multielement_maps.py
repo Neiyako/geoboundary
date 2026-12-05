@@ -5,9 +5,11 @@
 水系（河流/湖泊）、城镇体系、青藏高原范围界线。
 
 数据：
-- 行政边界：优先天地图官方/本地官方 SHP；回退 Natural Earth 10m，
-  最后回退 geoBoundaries（江苏 CHN ADM1 上游仅约 110 顶点，误差大）
-- 水系/城镇/国界：Natural Earth 10m（Public Domain）；长江下游用 OpenStreetMap
+- 行政边界：江苏优先天地图官方/本地官方 SHP，回退 Natural Earth 10m，
+  最后回退 geoBoundaries（江苏 CHN ADM1 上游仅约 110 顶点，误差大）；
+  青藏高原国界/省界用阿里云 DataV 行政区划（含藏南、台湾、南海诸岛）或本地官方
+  SHP，不用 Natural Earth（其按麦克马洪线绘制、缺失藏南）
+- 水系/冰川/城镇位置：Natural Earth 10m（Public Domain）；长江下游用 OpenStreetMap
   （ODbL）补齐（NE 10m 的长江要素止于镇江）
 - 青藏高原范围：Zenodo 6784501（CC BY 4.0），流域合并边界
 - 地形：AWS elevation-tiles-prod terrarium（SRTM/ETOPO 派生）
@@ -77,9 +79,18 @@ NE_BASE = "https://naciscdn.org/naturalearth/10m"
 NE_LAYERS = {
     "rivers": ("physical", "ne_10m_rivers_lake_centerlines"),
     "lakes": ("physical", "ne_10m_lakes"),
+    "glaciers": ("physical", "ne_10m_glaciated_areas"),
     "places": ("cultural", "ne_10m_populated_places"),
     "countries": ("cultural", "ne_10m_admin_0_countries"),
 }
+
+# 中国国界与省级界线：Natural Earth 按麦克马洪线绘制（缺失藏南约 9 万 km²），
+# 不能用于公开地图。默认取阿里云 DataV 行政区划（源自高德开放平台，含藏南、
+# 台湾与南海诸岛）；把官方 SHP 转成 maps/data/china_boundary/provinces.geojson
+# （属性含 name）即可离线替换。
+CHINA_DIR = DATA / "china_boundary"
+DATAV_URL = "https://geo.datav.aliyun.com/areas_v3/bound/100000_full.json"
+DATAV_CACHE = CHINA_DIR / "datav_100000_full.json"
 
 PALETTES = {
     "classic": {
@@ -103,6 +114,7 @@ PALETTES = {
         "region": "#b2182b",
         "admin": "#7a7a7a",
         "country": "#9a9a9a",
+        "border": "#333333",
         "province": "#6f6f6f",
         "city_fill": "#fff7f0",
         "city_edge": "#7f1d1d",
@@ -129,6 +141,7 @@ PALETTES = {
         "region": "#8c3a3a",
         "admin": "#9a9a9a",
         "country": "#b3b3b3",
+        "border": "#4a4a4a",
         "province": "#8a8a8a",
         "city_fill": "#ffffff",
         "city_edge": "#7a3b3b",
@@ -155,6 +168,7 @@ PALETTES = {
         "region": "#c1121f",
         "admin": "#666666",
         "country": "#8a8a8a",
+        "border": "#1f1f1f",
         "province": "#555555",
         "city_fill": "#fffdf8",
         "city_edge": "#7a1010",
@@ -186,6 +200,11 @@ DEFAULT_CONFIG = {
         "mountain_labels": True,
         "region_boundary": True,
         "outside_fade": True,
+        "contours": True,
+        "glaciers": True,
+        "peaks": True,
+        "south_sea_inset": True,
+        "numeric_scale": True,
         "graticule": True,
         "scale_bar": True,
         "north_arrow": True,
@@ -214,7 +233,7 @@ DEFAULT_CONFIG = {
             "top_in": 1.05,
             "bottom_in": 0.95,
             "inset_width_in": 1.8,
-            "legend_height_in": 1.3,
+            "legend_height_in": 2.15,
             "inset_extent": [64.0, 12.0, 141.0, 56.0],
         },
         "germany": {
@@ -337,22 +356,42 @@ JS_CONTEXT_LABELS = [
     ("黄海", 121.55, 34.10, "sea"),
 ]
 
-TP_CITY_NAMES = {
-    "Xining": "西宁",
-    "Lhasa": "拉萨",
-    "Golmud": "格尔木",
-    "Chamdo": "昌都",
-    "Xigaze": "日喀则",
-    "Nagchu": "那曲",
-    "Jyekundo": "玉树",
-    "Nyingchi": "林芝",
-    "Gar": "噶尔",
-    "Guide": "贵德",
-    "Dulan": "都兰",
-    "Gyangze": "江孜",
+# 城镇按行政级别分级（GB/T 20257 居民地符号精神）：
+# 1=自治区首府/省会，2=地级市，3=州/地区驻地与县级城镇。
+# 点位用显式权威坐标，不再取 Natural Earth places（其 Gar 偏北约 50 km）。
+TP_CITIES = [
+    ("西宁", 101.78, 36.62, 1),
+    ("拉萨", 91.14, 29.65, 1),
+    ("日喀则", 88.88, 29.27, 2),
+    ("昌都", 97.17, 31.14, 2),
+    ("那曲", 92.05, 31.48, 2),
+    ("林芝", 94.36, 29.65, 2),
+    ("格尔木", 94.90, 36.40, 3),
+    ("玉树", 97.01, 33.00, 3),
+    ("香格里拉", 99.71, 27.83, 3),
+    ("噶尔", 80.10, 32.50, 3),
+    ("贵德", 101.43, 36.04, 3),
+    ("都兰", 98.09, 36.30, 3),
+    ("江孜", 89.60, 28.91, 3),
+]
+
+TP_CITY_STYLE = {
+    1: {"ms": 6.4, "fontsize": 9.6, "label": "自治区首府 / 省会"},
+    2: {"ms": 4.8, "fontsize": 8.6, "label": "地级市"},
+    3: {"ms": 3.6, "fontsize": 7.8, "label": "县级城镇"},
 }
 
-TP_EXTRA_CITIES = [("香格里拉", 99.70, 27.83)]
+# 峰顶高程与坐标；dx/dy 为标注偏移（点）。
+TP_PEAKS = [
+    ("珠穆朗玛峰", 8848.86, 86.925, 27.988, 10, 8),
+    ("乔戈里峰", 8611, 76.513, 35.882, 12, 6),
+    ("希夏邦马峰", 8027, 85.779, 28.353, -24, -8),
+    ("念青唐古拉峰", 7162, 90.60, 30.39, 8, 8),
+    ("木孜塔格峰", 6973, 87.62, 36.42, 10, 6),
+    ("布喀达坂峰", 6860, 90.89, 35.75, 8, 6),
+    ("冈仁波齐", 6656, 81.31, 31.07, 8, 6),
+    ("各拉丹冬", 6621, 91.10, 33.50, 10, 6),
+]
 
 TP_LAKE_LABELS = {
     "青海湖": (0, 7),
@@ -376,12 +415,12 @@ MOUNTAIN_LABELS = [
 ]
 
 TP_PROVINCES = {
-    "Qinghai Province": ("青海", 95.5, 34.2),
-    "Tibet Autonomous Region": ("西藏", 87.5, 30.8),
-    "Sichuan Province": ("四川", 103.0, 30.0),
-    "Yunnan Province": ("云南", 100.5, 26.0),
-    "Gansu Province": ("甘肃", 102.5, 38.0),
-    "Xinjiang Uyghur Autonomous Region": ("新疆", 80.5, 38.5),
+    "青海省": ("青海", 95.5, 34.2),
+    "西藏自治区": ("西藏", 87.5, 30.8),
+    "四川省": ("四川", 103.0, 30.0),
+    "云南省": ("云南", 100.5, 26.0),
+    "甘肃省": ("甘肃", 102.5, 38.0),
+    "新疆维吾尔自治区": ("新疆", 80.5, 38.5),
 }
 
 # ---------------------------------------------------------------- 德国 / 山东
@@ -561,6 +600,59 @@ def ensure_tibetan_plateau() -> gpd.GeoDataFrame:
         )
     frame = gpd.read_file(path)
     return frame[frame["Name"] == "The Tibetan Plateau"]
+
+
+def ensure_china_admin() -> dict:
+    """中国国界与省级界线，供涉及中国国界的图件使用。
+
+    优先读取本地 ``maps/data/china_boundary/provinces.geojson``（官方 SHP
+    转出的省级面，属性含 name）；否则用阿里云 DataV 行政区划并缓存。
+    Natural Earth 的 ADM0 国界按麦克马洪线绘制，不能作为公开地图的国界。
+    """
+    local = CHINA_DIR / "provinces.geojson"
+    if local.is_file():
+        raw = gpd.read_file(local)
+        source = f"本地官方行政区划（{local.name}）"
+    else:
+        if not DATAV_CACHE.is_file():
+            CHINA_DIR.mkdir(parents=True, exist_ok=True)
+            print(f"下载中国行政区划 {DATAV_URL}")
+            urllib.request.urlretrieve(DATAV_URL, DATAV_CACHE)
+        raw = gpd.read_file(DATAV_CACHE)
+        source = (
+            "阿里云 DataV 行政区划（源自高德开放平台，含藏南、台湾与南海诸岛；"
+            "公开前须按《地图管理条例》送审并标注审图号）"
+        )
+    raw = _to_4326(raw)
+    name_col = next(
+        (column for column in ("name", "NAME", "name_zh") if column in raw.columns),
+        None,
+    )
+    if name_col is None:
+        raise SystemExit("中国行政区划数据缺少 name 字段；请提供含 name 的省级面")
+    code = raw.get("adcode")
+    is_nine = (
+        pd.Series(code).astype(str).str.contains("JD", na=False)
+        if code is not None
+        else pd.Series(False, index=raw.index)
+    )
+    provinces = raw[~is_nine].copy()
+    provinces["name"] = provinces[name_col].astype(str)
+    geoms = [make_valid(geom) for geom in provinces.geometry if not geom.is_empty]
+    if not geoms:
+        raise SystemExit("中国行政区划数据为空")
+    country_geom = unary_union(geoms)
+    nine_dash = None
+    if is_nine.any():
+        nine_geoms = [make_valid(geom) for geom in raw[is_nine].geometry]
+        nine_dash = gpd.GeoDataFrame(geometry=nine_geoms, crs="EPSG:4326")
+    return {
+        "country_geom": country_geom,
+        "country": gpd.GeoDataFrame(geometry=[country_geom], crs="EPSG:4326"),
+        "provinces": provinces[["name", "geometry"]],
+        "nine_dash": nine_dash,
+        "source": source,
+    }
 
 
 def ensure_adm1(iso3: str) -> gpd.GeoDataFrame:
@@ -1177,6 +1269,15 @@ def draw_scalebar_fig(fig, rect: list[float], length_km: float) -> None:
     sax.text(length_km, 0.66, f"{length_km:g} km", fontsize=7, ha="right", va="bottom")
 
 
+def draw_numeric_scale(fig, rect: list[float], denominator: float) -> None:
+    """数字比例尺：按图幅中心的比例写 1:xxx。"""
+    fig.text(
+        rect[0], rect[1] - 0.30 / fig.get_figheight(),
+        f"比例尺 1:{int(denominator):,}",
+        fontsize=6.6, color="0.25", ha="left", va="top",
+    )
+
+
 def draw_rail_legend(fig, rect: list[float], handles: list) -> None:
     lax = fig.add_axes(rect)
     lax.axis("off")
@@ -1265,21 +1366,49 @@ def draw_inset_overview(
     colors: dict,
     extent: tuple[float, float, float, float] | None = None,
     label: str = "位置示意图",
+    china: dict | None = None,
+    south_sea: bool = False,
 ) -> None:
-    """缩略附图：国界/省界作底，突出主图区域，并用虚线框标出主图范围。"""
+    """缩略附图：国界/省界作底，突出主图区域，并用虚线框标出主图范围。
+
+    ``china`` 为中国国界数据（ensure_china_admin 返回值）时，中国轮廓用它
+    绘制（完整含藏南），Natural Earth 只画邻国并裁掉与中国重叠的部分；
+    ``south_sea`` 另在右下角加"南海诸岛"附图。
+    """
     extent = tuple(extent or (73.0, 17.0, 136.0, 54.0))
     iax = fig.add_axes(rect, zorder=30)
     iax.set_facecolor("white")
     window = box(*extent)
 
-    nearby = countries[countries.intersects(window)]
-    if not nearby.empty:
-        nearby.clip(window).plot(
-            ax=iax, facecolor="#f3f3f1", edgecolor="#c9c9c9", linewidth=0.3, zorder=1
+    if china is not None:
+        china_geom = china["country_geom"]
+        others = countries
+        if "ADMIN" in others.columns:
+            others = others[others["ADMIN"] != "China"]
+        others = others[others.intersects(window)]
+        if not others.empty:
+            neighbour = others.to_crs("EPSG:4326").union_all().difference(china_geom)
+            gpd.GeoSeries([neighbour], crs="EPSG:4326").clip(window).plot(
+                ax=iax, facecolor="#f3f3f1", edgecolor="#c9c9c9", linewidth=0.3,
+                zorder=1,
+            )
+        gpd.GeoSeries([china_geom], crs="EPSG:4326").clip(window).plot(
+            ax=iax, facecolor="#f3f3f1", edgecolor=colors["border"], linewidth=0.9,
+            zorder=1.5,
         )
-    provinces = context[context.intersects(window)]
-    if not provinces.empty:
-        provinces.boundary.plot(ax=iax, color="#a0a0a0", linewidth=0.35, zorder=2)
+        if context is not None and not context.empty:
+            context[context.intersects(window)].boundary.plot(
+                ax=iax, color="#a0a0a0", linewidth=0.3, zorder=2
+            )
+    else:
+        nearby = countries[countries.intersects(window)]
+        if not nearby.empty:
+            nearby.clip(window).plot(
+                ax=iax, facecolor="#f3f3f1", edgecolor="#c9c9c9", linewidth=0.3, zorder=1
+            )
+        provinces = context[context.intersects(window)]
+        if not provinces.empty:
+            provinces.boundary.plot(ax=iax, color="#a0a0a0", linewidth=0.35, zorder=2)
     _to_4326(highlight).plot(
         ax=iax, facecolor=colors["region"], edgecolor=colors["region"],
         alpha=0.45, linewidth=1.6, zorder=3,
@@ -1291,6 +1420,31 @@ def draw_inset_overview(
             linestyle=(0, (3, 2)), zorder=4,
         )
     )
+    if south_sea and china is not None and china.get("nine_dash") is not None:
+        sax = iax.inset_axes([0.60, 0.01, 0.38, 0.56], zorder=6)
+        sax.set_facecolor("white")
+        s_window = box(106.0, 2.0, 125.0, 24.0)
+        gpd.GeoSeries([china["country_geom"]], crs="EPSG:4326").clip(s_window).plot(
+            ax=sax, facecolor="#f3f3f1", edgecolor=colors["border"], linewidth=0.6,
+            zorder=1,
+        )
+        china["nine_dash"].clip(s_window).boundary.plot(
+            ax=sax, color=colors["border"], linewidth=0.8, zorder=2
+        )
+        sax.set_xlim(106.0, 125.0)
+        sax.set_ylim(2.0, 24.0)
+        sax.set_aspect("equal", adjustable="box")
+        sax.set_xticks([])
+        sax.set_yticks([])
+        sax.set_xlabel("")
+        sax.set_ylabel("")
+        for spine in sax.spines.values():
+            spine.set_linewidth(0.5)
+            spine.set_color("0.35")
+        sax.text(
+            0.5, 0.04, "南海诸岛", transform=sax.transAxes, fontsize=5.6,
+            ha="center", va="bottom", color="#333333", zorder=5,
+        )
     iax.set_xlim(extent[0], extent[2])
     iax.set_ylim(extent[1], extent[3])
     iax.set_aspect("equal", adjustable="box")
@@ -1572,7 +1726,7 @@ def draw_city_labels(
     city_xy: list[tuple[str, float, float]],
     *,
     colors: dict,
-    fontsize: float,
+    fontsize: float | list[float],
     gap_pt: float = 4.0,
     line_obstacles=None,
 ) -> None:
@@ -1580,15 +1734,22 @@ def draw_city_labels(
 
     手工 dx/dy 偏移在密集区会彼此压盖，也会把标注推离点位；这里按
     八方向、两级距离逐个试放，取第一个可放位置，放不下时取重叠最小者。
+    ``fontsize`` 可传入与 ``city_xy`` 等长的列表，用于城镇分级。
     """
     if not city_xy:
         return
+
+    def _size(index: int) -> float:
+        if isinstance(fontsize, (list, tuple)):
+            return float(fontsize[index])
+        return float(fontsize)
+
     fig.canvas.draw()
     if not hasattr(fig.canvas, "get_renderer"):
-        for name, px, py in city_xy:
+        for index, (name, px, py) in enumerate(city_xy):
             ax.annotate(
                 name, (px, py), xytext=(gap_pt, gap_pt),
-                textcoords="offset points", fontsize=fontsize,
+                textcoords="offset points", fontsize=_size(index),
                 fontweight="bold", ha="left", va="center",
                 color=colors["text"], path_effects=TEXT_STROKE, zorder=15,
             )
@@ -1624,12 +1785,12 @@ def draw_city_labels(
                 (-gap, -gap, "right", "top"),
             ]
         )
-    for name, px, py in city_xy:
+    for index, (name, px, py) in enumerate(city_xy):
         chosen: Bbox | None = None
         for dx, dy, ha, va in candidates:
             text = ax.annotate(
                 name, (px, py), xytext=(dx, dy), textcoords="offset points",
-                fontsize=fontsize, fontweight="bold", ha=ha, va=va,
+                fontsize=_size(index), fontweight="bold", ha=ha, va=va,
                 color=colors["text"], path_effects=TEXT_STROKE, zorder=15,
             )
             box = text.get_window_extent(renderer=renderer).expanded(1.10, 1.22)
@@ -1647,7 +1808,7 @@ def draw_city_labels(
             for dx, dy, ha, va in candidates:
                 text = ax.annotate(
                     name, (px, py), xytext=(dx, dy), textcoords="offset points",
-                    fontsize=fontsize, fontweight="bold", ha=ha, va=va,
+                    fontsize=_size(index), fontweight="bold", ha=ha, va=va,
                     color=colors["text"], path_effects=TEXT_STROKE, zorder=15,
                 )
                 box = text.get_window_extent(renderer=renderer).expanded(1.10, 1.22)
@@ -1951,7 +2112,7 @@ def render_jiangsu(
 
 
 def render_tibetan(
-    adm1: gpd.GeoDataFrame,
+    china: dict,
     countries: gpd.GeoDataFrame,
     plateau: gpd.GeoDataFrame,
     *,
@@ -1966,11 +2127,15 @@ def render_tibetan(
     layers_cfg = config["layers"].get("tibetan", {})
 
     crs = CRS.from_proj4(
-        "+proj=aea +lat_1=27 +lat_2=38 +lat_0=32.5 +lon_0=87 +datum=WGS84 +units=m +no_defs"
+        "+proj=aea +lat_1=27 +lat_2=38 +lat_0=32.5 +lon_0=87 "
+        "+ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs"
     )
     plateau_src = plateau
     plateau_proj = plateau.to_crs(crs)
     plateau_geom = unary_union(plateau_proj.geometry)
+    china_geom = china["country_geom"]
+    china_geom_proj = gpd.GeoSeries([china_geom], crs="EPSG:4326").to_crs(crs).iloc[0]
+    provinces = china["provinces"]
     bbox = tuple(float(v) for v in layers_cfg.get("bbox", (67.0, 24.8, 105.6, 40.7)))
     extent = bbox_extent(bbox, crs)
     dem = None
@@ -1979,7 +2144,7 @@ def render_tibetan(
         dem, extent = sample_dem(bbox, crs, nx=2600, ny=1900, zoom=zoom)
         land_union = countries.to_crs(crs).clip(
             box(extent[0], extent[2], extent[1], extent[3])
-        ).union_all()
+        ).union_all().union(china_geom_proj)
 
     framed = compute_layout(layout, extent, float(layers_cfg.get("scale_km", 500)))
     fig = plt.figure(figsize=framed["figsize"], dpi=220)
@@ -1995,20 +2160,47 @@ def render_tibetan(
         ax.set_ylim(extent[2], extent[3])
 
     handles = []
-    if on.get("countries", True):
-        countries.to_crs(crs).boundary.plot(ax=ax, color=colors["country"],
-                                            linewidth=0.4, alpha=0.7, zorder=2)
-        handles.append(Line2D([0], [0], color=colors["country"], lw=0.7, label="国界"))
-
-    if on.get("admin1", True):
-        adm1_proj = adm1.to_crs(crs)
-        adm1_proj.boundary.plot(ax=ax, color=colors["province"], linewidth=0.4,
-                                alpha=0.7, zorder=2)
-        adm1_proj[adm1_proj["shapeName"].isin(TP_PROVINCES)].boundary.plot(
-            ax=ax, color=colors["province"], linewidth=0.75, zorder=2
+    if on.get("contours", True) and dem is not None:
+        gx = np.linspace(extent[0], extent[1], dem.shape[1])
+        gy = np.linspace(extent[2], extent[3], dem.shape[0])
+        levels = np.arange(1000.0, 6501.0, 1000.0)
+        cs = ax.contour(
+            gx, gy, np.where(dem > 0, dem, np.nan), levels=levels,
+            colors="#5c4a3d", linewidths=0.28, alpha=0.42, zorder=0.7,
+        )
+        ax.clabel(
+            cs,
+            levels=[level for level in (3000.0, 4500.0, 6000.0) if level in levels],
+            inline=True, fontsize=5.0, fmt=lambda value: f"{value:.0f}",
         )
         handles.append(
-            Line2D([0], [0], color=colors["province"], lw=0.8, label="省级行政界")
+            Line2D([0], [0], color="#5c4a3d", lw=0.5, alpha=0.6,
+                   label="等高线（间隔 1000 m）")
+        )
+    window_geom = box(extent[0], extent[2], extent[1], extent[3])
+    if on.get("countries", True):
+        # 邻国用 NE 基准线，裁掉中国主张范围，避免 NE 的藏南划分线穿入国界内
+        neighbours = countries
+        if "ADMIN" in neighbours.columns:
+            neighbours = neighbours[neighbours["ADMIN"] != "China"]
+        neighbour_geom = (
+            neighbours.to_crs(crs).clip(window_geom).union_all()
+            .difference(china_geom_proj)
+        )
+        gpd.GeoSeries([neighbour_geom], crs=crs).boundary.plot(
+            ax=ax, color=colors["country"], linewidth=0.45, alpha=0.7, zorder=2
+        )
+        handles.append(
+            Line2D([0], [0], color=colors["border"], lw=1.5,
+                   label="国界（含藏南）")
+        )
+
+    if on.get("admin1", True):
+        provinces.to_crs(crs).boundary.intersection(window_geom).plot(
+            ax=ax, color=colors["province"], linewidth=0.55, alpha=0.8, zorder=4
+        )
+        handles.append(
+            Line2D([0], [0], color=colors["province"], lw=0.65, label="省级行政界")
         )
 
     if on.get("outside_fade", True) and on.get("relief", True):
@@ -2017,6 +2209,18 @@ def render_tibetan(
             crs=crs,
         )
         outside.plot(ax=ax, facecolor="white", alpha=0.42, edgecolor="none", zorder=1)
+
+    if on.get("glaciers", True):
+        glaciers = ne_layer("glaciers").to_crs(crs)
+        glaciers = clip_to_region(glaciers, plateau_geom, buffer_m=15000.0)
+        if not glaciers.empty:
+            glaciers.plot(
+                ax=ax, facecolor="#eef6fb", edgecolor="#9fc4dd",
+                linewidth=0.3, zorder=3,
+            )
+            handles.append(
+                Patch(facecolor="#eef6fb", edgecolor="#9fc4dd", label="冰川")
+            )
 
     if on.get("lakes", True):
         min_area = float(layers_cfg.get("lake_min_area_m2", 2e8))
@@ -2047,48 +2251,51 @@ def render_tibetan(
 
     if on.get("region_boundary", True):
         plateau_proj.boundary.plot(
-            ax=ax, color=colors["region"], linewidth=1.9, linestyle=(0, (6, 3)), zorder=6
+            ax=ax, color=colors["region"], linewidth=1.15, linestyle=(0, (6, 3)),
+            zorder=5,
         )
-        handles.insert(0, Line2D([0], [0], color=colors["region"], lw=1.9,
-                                 ls=(0, (6, 3)), label="青藏高原范围"))
+        handles.insert(2, Line2D(
+            [0], [0], color=colors["region"], lw=1.15, ls=(0, (6, 3)),
+            label="青藏高原范围（流域界定）",
+        ))
+
+    if on.get("countries", True):
+        # 国界为全图最重线型（省界次之、高原范围最弱）
+        gpd.GeoSeries([china_geom_proj], crs=crs).boundary.plot(
+            ax=ax, color=colors["border"], linewidth=1.5, zorder=6.5
+        )
 
     if on.get("province_labels", True):
         fwd = Transformer.from_crs("EPSG:4326", crs, always_xy=True)
         province_labels = labels_cfg.get("province_labels", TP_PROVINCES)
         for name, spec in province_labels.items():
-            if adm1[adm1["shapeName"] == name].empty:
+            if provinces[provinces["name"] == name].empty:
                 continue
             label, lon, lat = spec
             px, py = fwd.transform(float(lon), float(lat))
             label_text(ax, px, py, label, size=9.5, color=colors["subtitle"],
                        weight="bold", style="italic", zorder=9)
 
-    city_labels: list[tuple[str, float, float]] = []
+    city_labels: list[tuple[str, float, float, int]] = []
     if on.get("cities", True):
         fwd = Transformer.from_crs("EPSG:4326", crs, always_xy=True)
-        configured = labels_cfg.get("cities")
-        if configured is not None:
-            for name, lon, lat in configured:
-                city_labels.append((name, *fwd.transform(float(lon), float(lat))))
-        else:
-            places = ne_layer("places").to_crs(crs)
-            places = places[places.within(plateau_geom)]
-            places = places[places["ADM0NAME"] == "China"].sort_values(
-                "POP_MAX", ascending=False
-            )
-            for _, row in places.iterrows():
-                name = TP_CITY_NAMES.get(row["NAME"])
-                if name is not None:
-                    city_labels.append((name, row.geometry.x, row.geometry.y))
-        extra_cities = labels_cfg.get("extra_cities", TP_EXTRA_CITIES)
-        for name, lon, lat in extra_cities:
-            city_labels.append((name, *fwd.transform(float(lon), float(lat))))
-        for _name, px, py in city_labels:
-            ax.plot(px, py, marker="o", ms=4.8, mfc=colors["city_fill"],
-                    mec=colors["city_edge"], mew=1.1, zorder=7)
-        handles.append(Line2D([0], [0], marker="o", color="none",
-                              mfc=colors["city_fill"], mec=colors["city_edge"],
-                              ms=5, label="城镇"))
+        for item in labels_cfg.get("cities", TP_CITIES):
+            name, lon, lat = item[0], item[1], item[2]
+            rank = int(item[3]) if len(item) > 3 else 3
+            city_labels.append((name, *fwd.transform(float(lon), float(lat)), rank))
+        for rank, style in sorted(TP_CITY_STYLE.items()):
+            subset = [item for item in city_labels if item[3] == rank]
+            if not subset:
+                continue
+            for _name, px, py, _rank in subset:
+                ax.plot(px, py, marker="o", ms=style["ms"],
+                        mfc=colors["city_fill"], mec=colors["city_edge"],
+                        mew=1.1, zorder=7)
+            handles.append(Line2D(
+                [0], [0], marker="o", color="none", mfc=colors["city_fill"],
+                mec=colors["city_edge"], ms=style["ms"] * 0.9,
+                label=style["label"],
+            ))
 
     if on.get("lake_labels", True) and lakes is not None:
         lake_labels = labels_cfg.get("lake_labels", TP_LAKE_LABELS)
@@ -2113,6 +2320,25 @@ def render_tibetan(
             label_text(ax, px, py, name, size=7.6, color=colors["mountain"],
                        style="italic", rotation=rotation)
 
+    if on.get("peaks", True):
+        fwd = Transformer.from_crs("EPSG:4326", crs, always_xy=True)
+        for name, elevation, lon, lat, dx, dy in labels_cfg.get("peaks", TP_PEAKS):
+            px, py = fwd.transform(float(lon), float(lat))
+            ax.plot(px, py, marker="^", ms=4.0, mfc=colors["mountain"],
+                    mec="white", mew=0.4, zorder=8)
+            ax.annotate(
+                f"{name} {elevation:g}", (px, py), xytext=(dx, dy),
+                textcoords="offset points", fontsize=6.6,
+                color=colors["mountain"], fontweight="bold",
+                ha="left" if dx >= 0 else "right", va="center",
+                path_effects=TEXT_STROKE, zorder=15,
+            )
+        handles.append(Line2D(
+            [0], [0], marker="^", linestyle="none",
+            markerfacecolor=colors["mountain"], markeredgecolor="white",
+            markersize=4.5, label="山峰及高程 / m",
+        ))
+
     handles.extend(draw_overlays(ax, crs, config["layers"].get("overlays", []), colors))
     draw_extra_labels(ax, crs, labels_cfg.get("extra", []), colors)
 
@@ -2121,12 +2347,22 @@ def render_tibetan(
     ax.set_ylim(extent[2], extent[3])
     style_axes(ax)
     if on.get("city_labels", True):
-        draw_city_labels(ax, fig, city_labels, colors=colors, fontsize=8.6)
+        draw_city_labels(
+            ax, fig,
+            [(name, px, py) for name, px, py, _rank in city_labels],
+            colors=colors,
+            fontsize=[TP_CITY_STYLE[rank]["fontsize"] for *_rest, rank in city_labels],
+        )
     if on.get("graticule", True):
         draw_graticule(ax, crs, bbox, float(config["graticule"]["tibetan"]),
                        color=colors["graticule"])
     if on.get("scale_bar", True):
         draw_scalebar_fig(fig, framed["scale"], framed["scale_km"])
+    if on.get("numeric_scale", True):
+        map_w_in = fig.get_size_inches()[0] * framed["axes"][2]
+        denominator = (extent[1] - extent[0]) / max(map_w_in * 0.0254, 1e-9)
+        rounded = math.floor(denominator / 100000.0) * 100000.0 or denominator
+        draw_numeric_scale(fig, framed["scale"], rounded)
     if on.get("north_arrow", True):
         draw_north_arrow(ax)
 
@@ -2143,9 +2379,14 @@ def render_tibetan(
                  ha="left", va="top")
         fig.text(framed["axes"][0], framed["subtitle_y"], layout.get(
                      "subtitle",
-                     "地形 · 水系 · 行政边界 · 城镇体系 · 高原范围   |   "
-                     "Tibetan Plateau, Multi-element Map"),
+                     "地形 · 水系 · 冰川 · 行政边界 · 城镇体系 · 高原范围（流域界定）"
+                     "   |   Tibetan Plateau, Multi-element Map"),
                  fontsize=9.5, color=colors["subtitle"], ha="left", va="top")
+
+    review_number = config.get("review_number") or layout.get("review_number")
+    if review_number:
+        fig.text(0.985, 0.012, f"审图号：{review_number}", fontsize=7.2,
+                 color="0.2", ha="right", va="bottom")
 
     if on.get("colorbar", True) and on.get("relief", True):
         add_colorbar(fig, framed["colorbar"], 6500,
@@ -2153,22 +2394,25 @@ def render_tibetan(
 
     if on.get("inset", True):
         draw_inset_overview(
-            fig, framed["inset"], bbox=bbox, highlight=plateau_src, context=adm1,
-            countries=countries, colors=colors,
+            fig, framed["inset"], bbox=bbox, highlight=plateau_src,
+            context=provinces, countries=countries, colors=colors,
             extent=layout.get("inset_extent"),
+            china=china, south_sea=on.get("south_sea_inset", True),
         )
 
     if on.get("source_note", True):
+        credits = config.get("credit") or "GeoBoundary"
         add_source_note(
             fig,
-            "高原范围：Zenodo 6784501（CC BY 4.0，流域合并边界，约 308 万 km²；"
-            "不同研究以海拔阈值或山系界定，范围不唯一）；"
-            "行政界：geoBoundaries CHN ADM1（PDDL / Public Domain）；\n"
-            "水系、国界、城镇：Natural Earth 10m（Public Domain）；"
-            "地形：AWS elevation-tiles-prod terrarium（SRTM/ETOPO/NED 衍生）。"
-            f" 制图：{datetime.now(UTC):%Y-%m-%d}，Albers 等积投影；"
-            f"配色：{config['palette']}；"
-            "行政边界仅用于制图示意，不代表主权立场。"
+            f"国界、省界：{china['source']}；"
+            "冰川、水系、湖泊：Natural Earth 10m（Public Domain）；\n"
+            "高原范围：Zenodo 6784501（CC BY 4.0）流域合并边界，约 308 万 km²；"
+            "张镱锂（2002）以山系界定约 254 万 km²，两种口径不重合，本图采用前者；"
+            "地形：AWS elevation-tiles-prod terrarium（SRTM/ETOPO 派生，"
+            "高程基准 EGM96）。\n"
+            f"制图：{credits}；{datetime.now(UTC):%Y-%m-%d}；"
+            "Albers 等积投影（CGCS2000）；"
+            f"配色：{config['palette']}。"
         )
 
     OUT.mkdir(parents=True, exist_ok=True)
@@ -2708,7 +2952,7 @@ def main(argv: list[str] | None = None) -> int:
 
     ensure_ne()
     adm1 = adm2 = None
-    if args.region in {"jiangsu", "tibetan", "all"}:
+    if args.region in {"jiangsu", "all"}:
         adm1, adm2 = ensure_geoboundaries()
     countries = ne_layer("countries")
     outputs: list[str] = []
@@ -2721,8 +2965,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"已写入 {path}")
 
     if args.region in {"tibetan", "all"}:
+        china = ensure_china_admin()
+        config["_china_source"] = china["source"]
         plateau = ensure_tibetan_plateau()
-        path = render_tibetan(adm1, countries, plateau, zoom=args.zoom or 7, config=config)
+        path = render_tibetan(
+            china, countries, plateau, zoom=args.zoom or 7, config=config
+        )
         outputs.append(str(path))
         print(f"已写入 {path}")
 
@@ -2752,7 +3000,7 @@ def main(argv: list[str] | None = None) -> int:
         )
     if args.region in {"tibetan", "all"}:
         admin_sources.append(
-            "青藏高原：geoBoundaries CHN ADM1 (PDDL / Public Domain)"
+            "青藏高原：国界/省界 " + config.get("_china_source", "")
         )
     if args.region in {"germany", "all"}:
         admin_sources.append(

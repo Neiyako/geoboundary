@@ -143,3 +143,8 @@
 - 本地官方 SHP 可直接用 `validate_boundary` 读取；`export_boundary` 需要数据集 manifest，
   原始 SHP 不属于 fetch 产物，需先转成 GeoJSON/GeoPackage 并走 `fetch` 或手工 manifest。
   绘图脚本支持 `--jiangsu-shp` 与 `--jiangsu-city-shp`，优先于任何在线源。
+- 国界注意：Natural Earth ADM0 按麦克马洪线绘制，藏南缺失约 9 万 km²，不能用于公开地图。
+  多要素地图脚本对青藏高原的国界/省界使用「`maps/data/china_boundary/provinces.geojson`
+  本地官方数据 > 阿里云 DataV 行政区划（源自高德开放平台，含藏南、台湾与南海诸岛，
+  九段线为独立 `100000_JD` 要素）」，不再回退 Natural Earth；公开前须按
+  《地图管理条例》送审，审图号通过样式文件 `review_number` 字段标注。

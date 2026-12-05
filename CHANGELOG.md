@@ -18,9 +18,19 @@
 - `tests/live/test_live_wkls.py`：真实 wkls/Overture 区域解析与多边形获取的 live 验证。
 - `tests/unit/test_precision_tianditu.py` 覆盖自定义投影与字符串索引；`test_map_render_layers.py`
   增加坏缓存、截断 OSM 缓存与双文件名来源注记的回归断言。
+- 青藏高原图整改：国界/省界改用阿里云 DataV 行政区划（源自高德开放平台，含藏南、
+  台湾与南海诸岛；支持 `maps/data/china_boundary/provinces.geojson` 本地官方数据离线
+  替换），位置示意图附"南海诸岛"附图；补 1000 m 间隔等高线、8 座山峰峰顶高程、
+  Natural Earth 冰川、按行政级别分级的城镇符号、数字比例尺，以及审图号字段
+  `review_number`（提供时标注，未提供不显示）。
 
 ### Fixed
 
+- 青藏高原图国界不再使用 Natural Earth（按麦克马洪线绘制、缺失藏南约 9 万 km²）：
+  94.6°E 处南界由 29.32°N 修正至 27.63°N，插图中国轮廓同步修复并补九段线、台湾；
+  删除"不代表主权立场"免责声明；省界由 geoBoundaries 换为与国界同源的 DataV 数据；
+  噶尔点位改用狮泉河镇坐标（80.10°E, 32.50°N）；线型层级改为国界 > 省界 > 高原范围；
+  来源注记注明 308 万/254 万两种高原范围口径与 EGM96 高程基准。
 - 江苏省界默认使用 geoBoundaries CHN ADM1（上游约 110 顶点、平均段长 20 km、面积
   97,815 km²，simplified 与 full 几乎相同）；现改用官方源并记录精度，不再把
   variant=full 当作精度修复。

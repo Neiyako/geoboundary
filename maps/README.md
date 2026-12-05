@@ -30,13 +30,16 @@ uv run --with matplotlib python scripts/render_multielement_maps.py --region jia
 
 ## 制图要素
 
-- 指北针、黑白分段比例尺、经纬网与边缘经纬度标注；
-- 缩略附图：国界/省界作底，主图区域高亮，虚线框标出主图范围；
+- 指北针、黑白分段比例尺、数字比例尺、经纬网与边缘经纬度标注；
+- 缩略附图：国界/省界作底，主图区域高亮，虚线框标出主图范围；青藏高原插图另附
+  "南海诸岛"附图，中国轮廓含藏南与台湾；
+- 青藏高原图：1000 m 间隔等高线、8 座山峰峰顶高程、冰川、按行政级别分级的城镇符号，
+  线型按"国界 > 省界 > 高原范围"分级；
 - 版式紧凑：图框按地图真实宽高比排布，不留横向/纵向空白；右栏自上而下放缩略附图、
   图例、纵向高程色带；比例尺移出图框，放在图幅下方；标题、来源注记分栏放置；
 - 配色：`classic`、`muted`、`contrast` 三套预设，可逐色覆盖；
-- 图层开关：地形晕渲、国界、省界、县界、河流、湖泊、城镇、各类注记、
-  图例、色带、经纬网、比例尺、指北针、缩略附图、标题、来源注记；
+- 图层开关：地形晕渲、国界、省界、县界、河流、湖泊、冰川、等高线、山峰、城镇、各类注记、
+  图例、色带、经纬网、比例尺、指北针、缩略附图、南海诸岛附图、标题、来源注记；
 - 自定义边界叠加（GeoJSON/GeoPackage）与任意经纬度标注。
 
 ## 样式文件
@@ -54,6 +57,8 @@ uv run --with matplotlib python scripts/render_multielement_maps.py --region jia
 | `layers.<region>` | `bbox`、`river_widths`、`lake_min_area_m2`、`scale_km` |
 | `layers.overlays` | 自定义边界叠加，见下 |
 | `labels.<region>` | `cities`、`extra_cities`、`lake_labels`、`province_labels`、`mountain_labels`、`physical`、`water`、`context`、`admin2_label`、`extra` |
+| `review_number` | 审图号；提供时标注在图面右下角，未提供不显示 |
+| `credit` | 制图单位，写入来源注记（默认 `GeoBoundary`） |
 
 区域键为 `jiangsu`、`tibetan`、`germany` 或 `shandong`。`cities` 形如 `[名称, 经度, 纬度]`，会整体替换默认城市
 清单；`extra` 用于追加任意标注：
@@ -87,10 +92,21 @@ uv run --with matplotlib python scripts/render_multielement_maps.py --region jia
 ## 数据与产物
 
 - 边界：江苏按「本地官方 SHP > 天地图 > Natural Earth 10m > geoBoundaries CHN ADM1/ADM2」
-  顺序选取，青藏高原用 geoBoundaries CHN ADM1；德国国界/16 州界、山东与邻省省界用
-  Natural Earth 10m ADM0/ADM1（经 `geoboundary` 获取并校验 SHA-256）；山东 16 个地级市界用
-  OpenStreetMap（ODbL，Nominatim，缓存于 `maps/data/osm/shandong_prefectures.geojson`）；
-  高原范围：Zenodo 6784501（CC BY 4.0）；
-- 水系、城镇、国界：Natural Earth 10m（Public Domain）；山东主要河流用 OpenStreetMap（ODbL）补齐；
+  顺序选取；青藏高原的国界与省界按「本地官方 SHP > 阿里云 DataV 行政区划」选取——
+  Natural Earth 按麦克马洪线绘制、缺失藏南，**不能用作中国国界**。把官方 SHP 转为
+  `maps/data/china_boundary/provinces.geojson`（属性含 `name`）即可离线替换；
+  未提供时自动下载 DataV 全国行政区划（源自高德开放平台，含藏南、台湾与南海诸岛，
+  含 `100000_JD` 九段线要素）并缓存于 `maps/data/china_boundary/`；
+- 德国国界/16 州界、山东与邻省省界用 Natural Earth 10m ADM0/ADM1（经 `geoboundary`
+  获取并校验 SHA-256）；山东 16 个地级市界用 OpenStreetMap（ODbL，Nominatim，缓存于
+  `maps/data/osm/shandong_prefectures.geojson`）；高原范围：Zenodo 6784501（CC BY 4.0）；
+- 冰川：Natural Earth 10m glaciated areas（Public Domain）；水系：Natural Earth 10m；
+  青藏高原城镇点位用显式权威坐标（不再取 NE places，其 Gar 偏北约 50 km），按
+  「自治区首府/省会 > 地级市 > 州/地区驻地与县级城镇」三级符号；山东主要河流用
+  OpenStreetMap（ODbL）补齐；
 - 地形：AWS elevation-tiles-prod terrarium（SRTM/ETOPO/NED 衍生）；
+- 地图合规：涉及中国国界的图件向社会公开前须按《地图管理条例》送审并标注审图号。
+  审图号通过样式文件顶层 `review_number` 字段提供，未提供时图面不标注；仓库不自带
+  标准画法图，正式出版应优先使用国家基础地理信息中心 1:100 万 BOUA 或自然资源部
+  标准画法图。
 - 输出 PNG 为 220 dpi，`maps/out/map_metadata.json` 记录来源、投影、配色与关闭的图层。
