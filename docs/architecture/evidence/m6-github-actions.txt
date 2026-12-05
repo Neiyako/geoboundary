@@ -41,3 +41,20 @@ $ gh run view 47472350597 --json status,conclusion
 
 F1 由 `NOT_RUN` 转为 **EXECUTED / PASS**。真实 GitHub Actions 运行覆盖了
 本地 workflow 的同一组命令，未再依赖本地替代证据。
+
+## release 工作流补充验证（2026-12-05）
+
+`release.yml` 与 ci/live 一样在首次 push 后未被注册。加入 30 分钟 job 超时
+并 push 后，GitHub 注册成功（state active）。手动触发验证：
+
+```text
+$ gh workflow run release --ref claude/cranky-nash-5d1c91
+→ run 47474117953 success
+   ruff / mypy / pytest / schema / skill refs / license audit /
+   uv build / artifact 排除数据集与 tests / upload-artifact 全部通过；
+   非 tag 触发，GitHub Release 步骤按条件跳过。
+```
+
+同日由 push 触发的 ci 亦成功：run 47474082054。
+
+至此 ci、live-sources、release 三个工作流均已注册并有真实成功运行。

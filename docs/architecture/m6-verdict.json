@@ -119,9 +119,9 @@
       "id": "C7",
       "criterion": "M6-F1",
       "kind": "EXECUTED",
-      "command": "gh run view 47472350597 --json status,conclusion,jobs; gh run list --limit 4",
-      "expected": "GitHub Actions 真实运行且 3.12/3.13 两个 job 全部通过",
-      "actual": "run 47472350597 与 47473388261 均 success；两个 matrix job 全步骤通过",
+      "command": "gh run view 47472350597 --json status,conclusion,jobs; gh run list --limit 4; gh workflow run release --ref claude/cranky-nash-5d1c91",
+      "expected": "GitHub Actions 真实运行且 3.12/3.13 两个 job 全部通过；release 发布链路可执行",
+      "actual": "ci run 47472350597/47473388261/47474082054 均 success；release run 47474117953 success（构建与 artifact 校验通过）",
       "exit_code": 0,
       "stdout_file": "evidence/m6-github-actions.txt"
     },
