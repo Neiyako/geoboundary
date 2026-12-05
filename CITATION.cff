@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use GeoBoundary in research, please cite this repository."
+title: "GeoBoundary"
+abstract: "Agent-facing boundary data composition layer with provenance, license evidence, precision profiles, and quality reports."
+type: software
+authors:
+  - name: "GeoBoundary contributors"
+repository-code: "https://github.com/Neiyako/geoboundary"
+url: "https://github.com/Neiyako/geoboundary"
+license: MIT
+version: 0.6.0
+date-released: 2026-12-05
+keywords:
+  - geospatial
+  - boundary
+  - gis
+  - mcp
+  - agent
+  - natural-earth
+  - geoboundaries

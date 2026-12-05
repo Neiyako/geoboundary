@@ -1,0 +1,40 @@
+name: Bug report
+description: 报告可复现的缺陷
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请勿粘贴 token、私钥或私有数据。安全问题请走 SECURITY.md 的私下报告渠道。
+  - type: textarea
+    id: what
+    attributes:
+      label: 现象
+      description: 实际发生了什么，期望是什么
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 复现步骤
+      description: 命令、输入、数据源与最小样例
+      placeholder: |
+        1. uv run ...
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 版本与平台
+      placeholder: "0.6.0 / macOS 15 / Python 3.13"
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 证据
+      description: 错误信息、manifest、质量报告或日志（请脱敏）
+    validations:
+      required: false

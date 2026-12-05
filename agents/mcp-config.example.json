@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "geoboundary": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "/absolute/path/to/geoboundary",
+        "geoboundary-mcp"
+      ]
+    }
+  }
+}
