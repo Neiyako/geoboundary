@@ -28,6 +28,7 @@ MIT 许可与 CHANGELOG、真实图像 README、agent 部署提示词与协议�
 | `a48c2cc` | Windows CI 修复：示例子进程 UTF-8、技能路径分隔符归一化 |
 | `8ffd166` | Windows CI 修复：父进程按 UTF-8 解码子进程输出 |
 | `be7b610` | 记录三平台 CI 结果（run `47501051044`，6/6） |
+| `1c92448` | 记录 public release；release 资产收紧为 wheel/sdist |
 
 ## 初始化与修复
 
@@ -74,18 +75,19 @@ Natural Earth 为 29.317°N，不含藏南。结论与限制见 [precision.md](p
 | `scripts/check_schemas.py` | PASS（26 schemas） |
 | `scripts/check_skills.py` | PASS（5 skills, 10 calls, 6 tools） |
 | `scripts/license_audit.py` | PASS（14 packages） |
-| `uv build` + `check_artifacts.py` | PASS（wheel 127,276 B；sdist 1,422,139 B；不含数据集/测试） |
+| `uv build` + `check_artifacts.py` | PASS（本地 wheel 127,276 B；sdist 1,422,139 B；不含数据集/测试） |
 | `scripts/report_precision.py` | PASS（5 个数据集，见上表） |
+| 公开 release 下载校验 | PASS（wheel 124K、sdist 1.4M；wheel 含 `dist-info/licenses/LICENSE`；sdist 含 docs；无 `default.gitignore`） |
 
 ## 远端发布
 
 | 步骤 | 状态 |
 |---|---|
-| 推送 `main` | PASS（`latest-remote` → `origin/main`，最终 `be7b610`） |
-| 三平台 CI（Ubuntu/macOS/Windows × 3.12/3.13） | PASS（run `47501051044`，6/6） |
-| `v0.6.0` annotated tag | PASS（tag `v0.6.0`） |
+| 推送 `main` | PASS（`latest-remote` → `origin/main`，最终 `1c92448`） |
+| 三平台 CI（Ubuntu/macOS/Windows × 3.12/3.13） | PASS（run `47501051044` 与最终 `47501535142`，均 6/6） |
+| `v0.6.0` annotated tag | PASS（tag `v0.6.0`，指向 `be7b610`） |
 | GitHub Release（wheel/sdist） | PASS（run `47501250156`；<https://github.com/Neiyako/geoboundary/releases/tag/v0.6.0>） |
-| 仓库转 public、默认分支 `main` | PASS（2026-12-05；visibility PUBLIC，default branch `main`） |
+| 仓库转 public、默认分支 `main` | PASS（2026-12-05；visibility PUBLIC，default branch `main`，GitHub 识别 MIT） |
 
 ## 发布后修正
 
