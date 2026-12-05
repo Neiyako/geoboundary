@@ -91,6 +91,8 @@ Natural Earth 为 29.317°N，不含藏南。结论与限制见 [precision.md](p
 
 ## 发布后修正
 
+- 旧远端分支 `claude/cranky-nash-5d1c91`（`ae84d22`）已删除；该提交已包含在 `main`，
+  远端现只保留 `main`。本地 worktrees 与 tag 未动。
 - `uv build` 会在 `dist/` 写入内容为 `*` 的 `.gitignore`；release 工作流原用
   `files: dist/*`，把它作为 `default.gitignore` 资产上传。已从 v0.6.0 release 删除该资产，
   并把工作流改为只上传 `dist/*.whl` 与 `dist/*.tar.gz`。
