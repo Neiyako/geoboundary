@@ -92,6 +92,48 @@ CHINA_DIR = DATA / "china_boundary"
 DATAV_URL = "https://geo.datav.aliyun.com/areas_v3/bound/100000_full.json"
 DATAV_CACHE = CHINA_DIR / "datav_100000_full.json"
 
+CJK_FONT_CANDIDATES = (
+    # macOS
+    "PingFang SC",
+    "Hiragino Sans GB",
+    "Heiti SC",
+    "Songti SC",
+    "Arial Unicode MS",
+    # Windows
+    "Microsoft YaHei",
+    "SimHei",
+    "SimSun",
+    "DengXian",
+    # Linux
+    "Noto Sans CJK SC",
+    "Noto Sans SC",
+    "Source Han Sans SC",
+    "Source Han Sans CN",
+    "WenQuanYi Zen Hei",
+    "WenQuanYi Micro Hei",
+    "Droid Sans Fallback",
+)
+
+
+def select_cjk_font(
+    available: set[str] | None = None, override: str | None = None
+) -> str:
+    """按 macOS / Windows / Linux 优先级选择中文字体。"""
+    if available is None:
+        available = {font.name for font in font_manager.fontManager.ttflist}
+    if override:
+        if override not in available:
+            raise SystemExit(
+                f"指定的中文字体不可用：{override}；"
+                "请安装该字体或用 GEOBOUNDARY_MAP_FONT 指定其他字体"
+            )
+        return override
+    return next(
+        (name for name in CJK_FONT_CANDIDATES if name in available),
+        "DejaVu Sans",
+    )
+
+
 PALETTES = {
     "classic": {
         "terrain": [
@@ -2932,6 +2974,10 @@ def main(argv: list[str] | None = None) -> int:
         "--jiangsu-city-shp", type=Path, default=None,
         help="本地官方地级市界 SHP/GeoJSON（配合 --jiangsu-shp）",
     )
+    parser.add_argument(
+        "--font", default=None,
+        help="中文字体名（默认按平台自动选择，也可用 GEOBOUNDARY_MAP_FONT）",
+    )
     parser.add_argument("--list-palettes", action="store_true", help="列出可用配色后退出")
     args = parser.parse_args(argv)
 
@@ -2943,11 +2989,17 @@ def main(argv: list[str] | None = None) -> int:
     if args.no_inset:
         config["elements"]["inset"] = False
 
-    font_candidates = ["PingFang SC", "Hiragino Sans GB", "Arial Unicode MS", "Heiti SC"]
-    available = {f.name for f in font_manager.fontManager.ttflist}
-    font = next((name for name in font_candidates if name in available), "DejaVu Sans")
+    override = args.font or os.environ.get("GEOBOUNDARY_MAP_FONT")
+    font = select_cjk_font(override=override)
     plt.rcParams["font.sans-serif"] = [font, "DejaVu Sans"]
     plt.rcParams["axes.unicode_minus"] = False
+    if font == "DejaVu Sans":
+        print(
+            "警告：未找到中文字体，图面中文将显示为方框。"
+            "Windows 请安装微软雅黑，Linux 请安装 fonts-noto-cjk，"
+            "或用 --font / GEOBOUNDARY_MAP_FONT 指定字体。",
+            file=sys.stderr,
+        )
     print(f"中文字体：{font}；配色：{config['palette']}")
 
     ensure_ne()

@@ -4,10 +4,29 @@ build-backend = "hatchling.build"
 
 [project]
 name = "geoboundary"
-version = "0.5.0"
+version = "0.6.0"
 description = "Agent-facing boundary data composition layer with provenance, license evidence, and quality reports."
 readme = "README.md"
+license = { text = "MIT" }
 requires-python = ">=3.12"
+keywords = [
+    "agent",
+    "boundary",
+    "geoboundaries",
+    "gis",
+    "mcp",
+    "natural-earth",
+    "geospatial",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: GIS",
+]
 dependencies = [
     "pydantic>=2.7,<3",
     "httpx>=0.27,<1",
@@ -33,12 +52,20 @@ osm = [
     "osmnx>=2.2,<3",
 ]
 
+[project.urls]
+Homepage = "https://github.com/Neiyako/geoboundary"
+Repository = "https://github.com/Neiyako/geoboundary"
+Issues = "https://github.com/Neiyako/geoboundary/issues"
+Changelog = "https://github.com/Neiyako/geoboundary/blob/main/CHANGELOG.md"
+Documentation = "https://github.com/Neiyako/geoboundary/tree/main/docs"
+
 [dependency-groups]
 dev = [
     "pytest>=8",
     "pytest-asyncio>=0.24",
     "ruff>=0.12",
     "mypy>=1.17",
+    "matplotlib>=3.9,<4",
 ]
 
 [project.scripts]

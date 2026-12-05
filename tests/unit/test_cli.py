@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from geoboundary import cli
+from geoboundary import __version__, cli
 from geoboundary.errors import LicenseBlockedError
 from geoboundary.fingerprint import file_sha256
 from geoboundary.jobs import JobStatus, JobStore, default_jobs_path
@@ -175,7 +175,7 @@ def _export_result(tmp_path: Path) -> ExportResult:
 def test_version_exit_0(cli_home):
     result = runner.invoke(cli.app, ["--version"])
     assert result.exit_code == 0
-    assert "geoboundary 0.5.0" in result.stdout
+    assert f"geoboundary {__version__}" in result.stdout
 
 
 def test_missing_argument_is_usage_error(cli_home):

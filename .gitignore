@@ -16,3 +16,7 @@ tests/.cache/
 # 多要素地图：缓存数据与生成物
 maps/data/
 maps/out/
+
+# 本地 agent worktrees 与私有设置
+.claude/worktrees/
+.claude/settings.local.json

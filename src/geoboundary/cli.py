@@ -399,6 +399,16 @@ def _submit_job(parameters: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _job_process_kwargs() -> dict[str, Any]:
+    """把后台作业与父进程分离；Windows 使用 DETACHED_PROCESS。"""
+    if os.name == "nt":
+        return {
+            "creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+            | getattr(subprocess, "DETACHED_PROCESS", 0)
+        }
+    return {"start_new_session": True}
+
+
 def _spawn_job_process(job_id: str) -> None:
     environment = os.environ.copy()
     import_root = str(Path(__file__).resolve().parents[1])
@@ -411,9 +421,9 @@ def _spawn_job_process(job_id: str) -> None:
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
-        start_new_session=True,
         close_fds=True,
         env=environment,
+        **_job_process_kwargs(),
     )
 
 
