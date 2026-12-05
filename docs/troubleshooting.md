@@ -236,3 +236,14 @@ CLI 的 `--json` 错误信封与 MCP 相同；非 JSON 模式把 `[code] message
 6. 完整性问题先重新 fetch；不要手改 manifest/lockfile 或跳过哈希。
 7. 重放失败按 `check_id` 定位；缺 lockfile 只能说 `insufficient_evidence`。
 8. 质量结论只看 `report.verdict`；`not_run` / `skipped` 不是通过。
+
+## 12. 本地环境（macOS / Windows）
+
+| 症状 | 原因 | 处理 |
+|---|---|---|
+| `uv run pytest` 或脚本报 `ModuleNotFoundError: No module named 'geoboundary'`，但 `.venv` 已存在 | macOS 上 editable 安装的 `.pth` 带 `UF_HIDDEN`，Python 3.13 的 `site.addpackage` 会跳过隐藏文件 | `ls -lO .venv/lib/python3.13/site-packages/*.pth` 查看 `hidden`；执行 `chflags nohidden .venv/lib/python3.13/site-packages/_editable_impl_geoboundary.pth`，或删除 `.venv` 后重新 `uv sync` |
+| 仓库移动目录后控制台脚本报旧路径 | `.venv` 内 console script 的 shebang 仍指向旧绝对路径 | 删除并重建 `.venv`：`rm -rf .venv && uv sync --locked --dev --extra quality`；或用 `uv run python -m pytest` |
+| Windows 下 `uv run pytest` 通过但后台 job 立即退出 | 旧版本用 `start_new_session`（POSIX only） | 0.6.0+ 使用 `DETACHED_PROCESS`；升级后重试 |
+| 中文字体显示方框 | 系统没有候选中文字体 | Windows 安装微软雅黑；Linux 安装 `fonts-noto-cjk`；macOS 使用苹方；或用 `GEOBOUNDARY_MAP_FONT` 指定 |
+
+干净 CI 环境不会出现 `.pth` 隐藏标志问题；这是本地 venv 的诊断项，不要把它写进发布门禁。

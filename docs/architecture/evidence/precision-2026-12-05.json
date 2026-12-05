@@ -1,0 +1,179 @@
+{
+  "generated_at": "2026-12-05T08:42:14.458714+00:00",
+  "threshold_km": 5.0,
+  "method": "WGS84 geodesic (pyproj.Geod); invalid geometries repaired with shapely.make_valid",
+  "datasets": [
+    {
+      "label": "fixture_CHN_ADM1",
+      "path": "tests/fixtures/geoboundaries/CHN_ADM1/boundary.geojson",
+      "status": "measured",
+      "invalid_geometries": 0,
+      "profile": {
+        "features": 34,
+        "polygons": 48,
+        "holes": 0,
+        "vertices": 5720,
+        "segments": 5672,
+        "mean_segment_km": 17.083,
+        "max_segment_km": 164.697,
+        "max_feature_mean_segment_km": 26.526,
+        "median_feature_mean_segment_km": 17.706,
+        "area_km2": 9489515.124,
+        "coarse_threshold_km": 5.0,
+        "coarse_features": [
+          {
+            "index": 1,
+            "name": "Taiwan Province",
+            "mean_segment_km": 26.526,
+            "vertices": 35
+          },
+          {
+            "index": 28,
+            "name": "Xinjiang Uyghur Autonomous Region",
+            "mean_segment_km": 25.815,
+            "vertices": 268
+          },
+          {
+            "index": 29,
+            "name": "Inner Mongolia Autonomous Region",
+            "mean_segment_km": 25.257,
+            "vertices": 393
+          },
+          {
+            "index": 30,
+            "name": "Heilongjiang Province",
+            "mean_segment_km": 25.191,
+            "vertices": 187
+          },
+          {
+            "index": 19,
+            "name": "Ningxia Ningxia Hui Autonomous Region",
+            "mean_segment_km": 23.395,
+            "vertices": 58
+          }
+        ],
+        "evaluated_with": "WGS84 geodesic (pyproj.Geod)",
+        "notes": []
+      }
+    },
+    {
+      "label": "datav_china_provinces",
+      "path": "maps/data/china_boundary/datav_100000_full.json",
+      "status": "measured",
+      "invalid_geometries": 20,
+      "profile": {
+        "features": 35,
+        "polygons": 306,
+        "holes": 6,
+        "vertices": 24738,
+        "segments": 24426,
+        "mean_segment_km": 5.336,
+        "max_segment_km": 126.761,
+        "max_feature_mean_segment_km": 9.041,
+        "median_feature_mean_segment_km": 5.275,
+        "area_km2": 9529307.852,
+        "coarse_threshold_km": 5.0,
+        "coarse_features": [
+          {
+            "index": 34,
+            "name": "",
+            "mean_segment_km": 9.041,
+            "vertices": 290
+          },
+          {
+            "index": 31,
+            "name": "台湾省",
+            "mean_segment_km": 7.338,
+            "vertices": 174
+          },
+          {
+            "index": 8,
+            "name": "上海市",
+            "mean_segment_km": 6.92,
+            "vertices": 118
+          },
+          {
+            "index": 27,
+            "name": "甘肃省",
+            "mean_segment_km": 6.21,
+            "vertices": 1249
+          },
+          {
+            "index": 4,
+            "name": "内蒙古自治区",
+            "mean_segment_km": 6.12,
+            "vertices": 1913
+          }
+        ],
+        "evaluated_with": "WGS84 geodesic (pyproj.Geod)",
+        "notes": []
+      }
+    },
+    {
+      "label": "naturalearth_CHN_ADM1",
+      "path": "maps/data/ne_adm1/naturalearth-CHN-ADM1-10m-efc597263373-3450f2e1/boundary.geojson",
+      "status": "measured",
+      "invalid_geometries": 0,
+      "profile": {
+        "features": 32,
+        "polygons": 99,
+        "holes": 0,
+        "vertices": 53266,
+        "segments": 53167,
+        "mean_segment_km": 2.192,
+        "max_segment_km": 140.579,
+        "max_feature_mean_segment_km": 4.028,
+        "median_feature_mean_segment_km": 1.921,
+        "area_km2": 9375239.377,
+        "coarse_threshold_km": 5.0,
+        "coarse_features": [],
+        "evaluated_with": "WGS84 geodesic (pyproj.Geod)",
+        "notes": []
+      }
+    },
+    {
+      "label": "naturalearth_DEU_ADM1",
+      "path": "maps/data/ne_adm1/naturalearth-DEU-ADM1-10m-efc597263373-282ac95b/boundary.geojson",
+      "status": "measured",
+      "invalid_geometries": 0,
+      "profile": {
+        "features": 16,
+        "polygons": 38,
+        "holes": 2,
+        "vertices": 14445,
+        "segments": 14405,
+        "mean_segment_km": 1.088,
+        "max_segment_km": 24.301,
+        "max_feature_mean_segment_km": 1.633,
+        "median_feature_mean_segment_km": 1.023,
+        "area_km2": 357673.82,
+        "coarse_threshold_km": 5.0,
+        "coarse_features": [],
+        "evaluated_with": "WGS84 geodesic (pyproj.Geod)",
+        "notes": []
+      }
+    },
+    {
+      "label": "osm_shandong",
+      "path": "maps/data/osm/shandong_prefectures.geojson",
+      "status": "measured",
+      "invalid_geometries": 0,
+      "profile": {
+        "features": 16,
+        "polygons": 24,
+        "holes": 2,
+        "vertices": 76310,
+        "segments": 76284,
+        "mean_segment_km": 0.199,
+        "max_segment_km": 80.755,
+        "max_feature_mean_segment_km": 1.196,
+        "median_feature_mean_segment_km": 0.207,
+        "area_km2": 198022.401,
+        "coarse_threshold_km": 5.0,
+        "coarse_features": [],
+        "evaluated_with": "WGS84 geodesic (pyproj.Geod)",
+        "notes": []
+      }
+    }
+  ]
+}
