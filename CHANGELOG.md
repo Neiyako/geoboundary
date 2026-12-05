@@ -16,6 +16,8 @@
 - CI 触发条件：`.github/workflows/ci.yml` 改为监听所有分支，修复默认分支
   `claude/cranky-nash-5d1c91` 上 push 不触发 Actions 的问题。
 - `live-sources` 工作流增加 30 分钟 job 超时，避免外部数据源挂起时无限等待。
+- `release` 工作流增加 30 分钟 job 超时，并通过一次文件变更让 GitHub 重新索引，
+  恢复 tag 发布链路（此前与 ci/live 一样未被注册）。
 
 ### Notes
 
