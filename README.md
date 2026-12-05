@@ -1,134 +1,263 @@
 # GeoBoundary
 
-面向 agent 的边界数据组合层：解析区域、获取边界、验证质量，并让每个结果都带来源、许可与校验证据。不重建 GIS 引擎、数据 catalog 或绘图平台。
+面向 agent 的边界数据组合层：解析区域、获取边界、验证质量，并让每个结果都带来源、许可与
+校验证据。不重建 GIS 引擎、数据 catalog 或绘图平台。
 
-## 状态
+[![CI](https://github.com/Neiyako/geoboundary/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Neiyako/geoboundary/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python](https://img.shields.io/badge/python-3.12%20%7C%203.13-blue)](pyproject.toml)
+[![Release](https://img.shields.io/github/v/release/Neiyako/geoboundary)](https://github.com/Neiyako/geoboundary/releases)
 
-M6（生产加固：真实数据、性能、端到端、作业可靠性、安全/许可、文档一致性）已实现，
-结论 **PASS**，验收记录见
-[docs/architecture/m6-verification.md](docs/architecture/m6-verification.md)。
-M5（Python SDK、CLI、示例、文档与发布）已实现，结论 **CONDITIONAL_PASS**（本地门禁与
-产物通过；GitHub Actions 实跑与 Cartopy/PyGMT 渲染未验证），验收记录见
-[docs/architecture/m5-verification.md](docs/architecture/m5-verification.md)。
-M4（异步作业、CGAZ、安全下载/解压、错误码契约）已实现，结论 **PASS**（真实 CGAZ 下载已
-执行），验收记录见 [docs/architecture/m4-verification.md](docs/architecture/m4-verification.md)。
-M3（质量、对比与可复现）已实现，2026-12-04；结论 **PASS**（真实 CGAZ vs
-geoBoundaries 跨源验收已执行，启发式限制见文档）。验收记录见
-[docs/architecture/m3-verification.md](docs/architecture/m3-verification.md)。
-M2 验收见 [docs/architecture/m2-verification.md](docs/architecture/m2-verification.md)
-（结论 **CONDITIONAL_PASS**，wkls 实时几何 fetch 未验证）。
-M1 验收见 [docs/architecture/m1-verification.md](docs/architecture/m1-verification.md)。
-设计依据见 `docs/research/` 与 `docs/architecture/`。
+<p align="center">
+  <a href="docs/images/tibetan-plateau.jpg">
+    <img src="docs/images/tibetan-plateau.jpg" alt="青藏高原多要素地图" width="100%">
+  </a>
+</p>
+
+上图由本仓库的 `scripts/render_multielement_maps.py` 实际渲染：地形晕渲、国界/省界、
+水系、冰川、山峰、分级城镇、等高线、比例尺与南海诸岛附图。
+
+## 为什么
+
+边界数据的问题通常不是“拿不到”，而是拿到之后无法回答：它来自哪里？精度够不够？许可允许
+导出吗？跨源差多少？GeoBoundary 把这些问题变成结构化证据：
+
+- **来源可追溯**：每个 dataset 写 `manifest.json`、`lockfile.json` 与文件 SHA-256；
+- **许可逐条记录**：不假设 geoBoundaries 统一许可，未知许可默认阻断导出；
+- **精度可度量**：顶点数、平均段长、最粗要素，超过 5 km 阈值给出 WARN；
+- **质量不粉饰**：`NOT_RUN`、`INSUFFICIENT_EVIDENCE` 不会被写成通过；
+- **agent 原生**：MCP 工具 + Skills + 运行时协议，适配 Claude、Codex、Cursor 等客户端。
+
+## 能力
+
+| 能力 | 说明 |
+|---|---|
+| 区域解析 | pycountry、geoBoundaries、wkls、OSM 与自然区域；歧义返回候选，不静默选择 |
+| 多源获取 | geoBoundaries、Natural Earth、wkls、OSM、CGAZ、天地图 |
+| 几何处理 | 反经线拆分、`make_valid` 修复、多部件与内环保留、精度画像 |
+| 质量报告 | GeoQC 全量适配、内置检查回退、覆盖完整性、跨源逐单元对比、离线重放 |
+| 许可门禁 | 逐条许可、义务并集、未知许可阻断、导出写 `*.license.json` |
+| 异步作业 | SQLite 持久化、进度、取消、重启恢复；终态不可降级 |
+| Agent 表面 | 6 个 MCP 工具、2 个资源、5 个 Skills、部署提示词与协议 |
 
 ## 安装
 
+要求 Python 3.12+ 与 [uv](https://docs.astral.sh/uv/)：
+
 ```bash
-uv sync --dev
-# 可选：GeoQC 0.2.0（未发布到 PyPI，固定 commit）
-uv sync --dev --extra quality
-# 可选：Overture 区域解析（wkls）
-uv sync --dev --extra overture
-# 可选：OSM 行政边界（osmnx）
-uv sync --dev --extra osm
+git clone https://github.com/Neiyako/geoboundary.git
+cd geoboundary
+uv sync --locked --dev --extra quality
 ```
 
-## MCP 工具
+可选后端：
 
-| 工具 | 作用 |
-|---|---|
-| `resolve_region` | 合并 pycountry、geoBoundaries、wkls、OSM 与自然区域；歧义时返回候选，不静默选择 |
-| `fetch_boundary` | 按 `source`（geoBoundaries / Natural Earth / wkls / OSM / CGAZ）获取；校验哈希，写入 dataset manifest。CGAZ 或 `background=true` 返回 `job_id` |
-| `get_job_status` | 查询后台作业状态、进度、结果与结构化错误 |
-| `cancel_job` | 取消后台作业；终态不可降级 |
-| `validate_boundary` | 读取本地边界文件，输出带证据的质量报告；可选覆盖完整性、跨源逐单元对比与离线重放 |
-| `export_boundary` | 许可门禁通过后导出 GeoPackage/GeoParquet/GeoJSON，并写 `*.license.json` |
+```bash
+uv sync --locked --dev --extra quality --extra overture   # Overture/wkls
+uv sync --locked --dev --extra quality --extra osm        # OSM/osmnx
+```
 
-资源：`geoboundary://sources` 返回数据集级 source registry；`geoboundary://natural-regions`
-返回自然区域策展定义与来源（无多边形）。
+> 项目尚未发布到 PyPI；请从源码安装。发布包不包含任何运行时边界数据集。
 
-启动：
+### 多端支持
+
+| 平台 | 状态 | 说明 |
+|---|---|---|
+| macOS | 已验证 | 中文字体使用苹方/冬青黑；`start_new_session` 分离后台作业 |
+| Linux | CI 验证 | 建议安装 `fonts-noto-cjk`；系统 curl 用于天地图 |
+| Windows | CI 验证 | 中文字体使用微软雅黑/黑体；后台作业使用 `DETACHED_PROCESS`；Windows 10+ 自带 `curl.exe` |
+
+CI 矩阵覆盖 Ubuntu / macOS / Windows × Python 3.12 / 3.13。
+
+## 快速开始
+
+### CLI
+
+```bash
+# 解析区域；歧义时列出候选并以退出码 3 结束
+uv run geoboundary plan SEN --json
+
+# 获取边界
+uv run geoboundary fetch "SEN:ADM1" --source naturalearth --scale 10m --json
+
+# CGAZ 或 --background 返回 job_id，用 job 轮询
+uv run geoboundary fetch global --source cgaz --level ADM1 --json
+uv run geoboundary job <job_id> --wait 60 --json
+
+# 质量、对比与离线重放
+uv run geoboundary validate <dataset_path> --reference <reference_path> --json
+
+# 许可门禁通过后导出
+uv run geoboundary export <dataset_path> sen.gpkg --format gpkg --json
+```
+
+### Python SDK
+
+```python
+from pathlib import Path
+
+from geoboundary import GeoBoundary
+
+with GeoBoundary() as gb:
+    regions = gb.resolve("SEN")
+    if len(regions) != 1:
+        raise SystemExit(f"需要用户确认候选，收到 {len(regions)} 个")
+
+    dataset = gb.fetch(regions[0], source="geoboundaries", level="ADM1")
+    report = dataset.validate()
+    print(report.verdict, report.summary)
+
+    exported = dataset.export(Path("sen.gpkg"))
+    print(exported.output_path, exported.license_summary_path)
+```
+
+### MCP
 
 ```bash
 uv run geoboundary-mcp
 ```
 
-## 数据源与许可
+客户端配置（Claude Desktop / Cursor）：
 
-- **geoBoundaries**：逐条读取 `boundaryLicense / licenseSource / licenseDetail`；gbOpen 为 CC BY 4.0 / ODbL，实际许可逐条不同。
-- **Natural Earth v5.1.2**：Public Domain；10m/50m/110m 文件使用固定 SHA-256，ADM1 10m 覆盖 251 个国家和地区，支持 `bbox` AOI 裁剪。
-- **Overture（wkls，可选）**：本地元数据解析 country/region/county/locality，按 id 取几何；ODbL + CC BY 4.0 义务并集。
-- **OSM（osmnx，可选）**：Nominatim/Overpass 行政边界；只返回多边形并记录 `admin_level`，拒绝 centroid；ODbL 1.0 share-alike。
-- **天地图（官方）**：`source="tianditu"`，需 `TIANDITU_TOKEN`；中国行政边界优先使用，CGCS2000，导出前需人工复核服务条款。
-- **CGAZ（geoBoundaries 复合数据）**：ADM0–ADM2 单文件 100–550MB，必须异步 job；复合文件没有 per-composite license，义务是组成记录许可的并集，导出默认阻断。
-- **自然区域**：高原/山脉/流域/海域只提供策展定义、来源与版本，不生成多边形。
-- **精度**：fetch 与 validate 记录 `processing.precision`（顶点数、平均段长、最粗要素）；平均段长 > 5 km 触发 WARN。geoBoundaries CHN ADM1 上游仅约 110 顶点，省级制图应改用官方源或 Natural Earth 10m。
-- 未知、`NA` 或非标准许可不会默认允许：`export_boundary` 会阻断，除非调用方显式确认。
-- 混合许可导出生成义务并集（attribution、share-alike、修改说明），不静默合并来源。
-
-```bash
-# Natural Earth 示例：Senegal ADM1，AOI 仅取 Dakar 附近
-fetch_boundary(region_ref="SEN:ADM1", source="naturalearth", scale="10m",
-               bbox=[-17.55, 14.62, -17.4, 14.88])
-export_boundary(dataset_path="<dataset_path>", output_path="sen.gpkg")
-
-# Overture 示例：先解析，再把候选 path 传给 fetch_boundary
-resolve_region(query="Franklin, PA")
-fetch_boundary(region_ref="wkls.by_id('<uuid>')", source="wkls")
-
-# OSM 示例：确认候选 id 后按 osm_ref 取多边形
-fetch_boundary(region_ref="Franklin, PA", source="osm", osm_ref="R123456")
-
-# CGAZ 示例：全球复合数据，返回 job_id，用 get_job_status 轮询
-fetch_boundary(region_ref="global", level="ADM1", source="cgaz")
-get_job_status(job_id="<job_id>")
+```json
+{
+  "mcpServers": {
+    "geoboundary": {
+      "command": "uv",
+      "args": ["run", "--directory", "/absolute/path/to/geoboundary", "geoboundary-mcp"]
+    }
+  }
+}
 ```
 
-## 异步作业
+| 工具 | 作用 |
+|---|---|
+| `resolve_region` | 解析区域；歧义返回候选 |
+| `fetch_boundary` | 按来源获取并写 manifest；CGAZ/后台返回 `job_id` |
+| `get_job_status` | 查询作业状态、进度、结果或结构化错误 |
+| `cancel_job` | 协作式取消作业 |
+| `validate_boundary` | 质量、覆盖、跨源对比、离线重放 |
+| `export_boundary` | 许可门禁后导出 GeoPackage/GeoParquet/GeoJSON |
 
-CGAZ 或 `background=true` 的获取会写入 SQLite 作业库（默认
-`~/.geoboundary/jobs.sqlite3`，可用 `GEOBOUNDARY_HOME` 覆盖），由线程池执行：
+完整部署、系统提示词与运行时协议见
+[agent-deployment.md](docs/agent-deployment.md)、[system-prompt.md](agents/system-prompt.md)、
+[agent-protocol.md](docs/agent-protocol.md)。
 
-- `fetch_boundary` 立即返回 `status=accepted` + `job_id`；`accepted` 不是完成。
-- `get_job_status` 返回 `queued/running/succeeded/failed/cancelled`、`progress`、`message`、
-  `result` 或结构化 `error`。
-- `cancel_job` 协作式取消；已成功/失败的作业保持终态。
-- 进程重启时，遗留的 `running` 作业标记为 `failed` + `interrupted`，不会伪装成成功。
-- 下载按相位与字节上报进度；所有下载走 HTTPS、大小上限、有界重试与安全解压。
+## 数据源与许可
 
-## 几何策略
+| 来源 | 许可要点 | 义务 |
+|---|---|---|
+| geoBoundaries | 逐条读取 `boundaryLicense / licenseSource / licenseDetail` | 按每条记录署名；share-alike 时派生数据库义务 |
+| Natural Earth 5.1.2 | Public Domain | 建议署名 “Made with Natural Earth” |
+| Overture（wkls） | ODbL 1.0 + CC BY 4.0 | 署名与 share-alike |
+| OSM（osmnx） | ODbL 1.0 | 署名与 share-alike |
+| 天地图 | 官方服务，需 `TIANDITU_TOKEN` | 遵守服务条款；导出前人工复核 |
+| CGAZ | 复合文件无 per-composite 许可 | 义务并集；导出默认阻断 |
+| 阿里云 DataV | 源自高德开放平台 | 公开图件需送审；仅作制图样例源 |
 
-跨 180° 的反经线几何用 `antimeridian` 拆分；无效几何用 `shapely.make_valid` 修复；
-多部件与内环（空洞）保留，不合并、不填充。处理计数写入 manifest 的
-`processing.geometry`（`GeometryProfile`），证据见
-[docs/architecture/m2-verification.md](docs/architecture/m2-verification.md)。
+项目代码与文档为 **MIT**；数据不随包分发，逐 dataset 记录许可。第三方依赖见
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
-## 质量、对比与复现
+## 精度与合规
 
-- **GeoQC 全量适配**：优先 `audit_dataset`（文件级），回退 `audit_geodataframe`（内存）；保留
-  `schema_version`、issue `fingerprint`、`severity`、`repair_risk`。GeoQC 的 `skipped` 检查
-  按 `insufficient_evidence` 处理，不折算为通过。
-- **覆盖完整性**：`validate_boundary(..., reference_path=...)` 逐单元列出 `missing / extra /
-  geometry_mismatches`；只给 `expected_count` 时只能做数量检查，明确标为证据不足。
-- **跨源对比**：同名（去重音/行政后缀）、ISO+名称、几何包含三种匹配；先重投影到
-  `EPSG:6933`，逐单元输出 IoU、对称差面积、Hausdorff 距离与质心距离，并标明左右来源。
-- **lockfile 与离线重放**：每次 fetch 写 `lockfile.json`；`validate_boundary(..., replay=true)`
-  校验 manifest、数据文件、来源字段与内容指纹。篡改任一文件都会失败并列出期望/实际差异。
-- **几何修复记录**：manifest `processing.geometry.repairs` 保留原/修复后哈希、方法、面积差与
-  几何类型变化。
+精度用 WGS84 测地线计算，阈值 `MAX_MEAN_SEGMENT_KM = 5.0`。2026-12-05 实测：
 
-## Skills
+| 数据 | 要素 | 顶点 | 平均段长 km | 最粗要素平均段长 km | 结论 |
+|---|---:|---:|---:|---:|---|
+| geoBoundaries CHN ADM1 | 34 | 5,720 | 17.083 | 26.526 | FAIL（过粗） |
+| 阿里云 DataV 中国省级 | 35 | 24,738 | 5.336 | 9.041 | CONDITIONAL_PASS |
+| Natural Earth 10m CHN ADM1 | 32 | 53,266 | 2.192 | 4.028 | 精度 PASS，国界合规 FAIL |
+| Natural Earth 10m DEU ADM1 | 16 | 14,445 | 1.088 | 1.633 | PASS |
+| OSM 山东地级市 | 16 | 76,310 | 0.199 | 1.196 | PASS |
 
-`geoboundary-workflow`、`source-selection`、`region-resolution`、`boundary-quality`、
-`scientific-export`。
+中国国界合规检查：DataV 在 94.6°E 的最南纬度为 **27.626°N**，包含藏南与台湾，并有九段线
+要素；Natural Earth 为 29.317°N，缺失藏南。因此本项目中国国界不使用 Natural Earth。
+DataV 平均段长仍略高于 5 km 阈值，正式出版应优先使用国家基础地理信息中心 1:100 万 BOUA
+或自然资源部标准画法图，并按《地图管理条例》送审、标注审图号。
+
+复现：
+
+```bash
+uv run python scripts/report_precision.py \
+  --dataset fixture=tests/fixtures/geoboundaries/CHN_ADM1/boundary.geojson \
+  --dataset datav=maps/data/china_boundary/datav_100000_full.json \
+  --output docs/architecture/evidence/precision-2026-12-05.json
+```
+
+详见 [docs/precision.md](docs/precision.md)。
+
+## 制图样例
+
+四幅样例均由本仓库脚本渲染，原始 PNG 在 `maps/out/`（不提交），README 使用压缩后的图片。
+
+| 江苏省 | 德国 |
+|---|---|
+| [![江苏省多要素地图](docs/images/jiangsu.jpg)](docs/images/jiangsu.jpg) | [![德国多要素地图](docs/images/germany.jpg)](docs/images/germany.jpg) |
+
+| 山东省 | 青藏高原 |
+|---|---|
+| [![山东省多要素地图](docs/images/shandong.jpg)](docs/images/shandong.jpg) | [![青藏高原多要素地图](docs/images/tibetan-plateau.jpg)](docs/images/tibetan-plateau.jpg) |
+
+运行：
+
+```bash
+uv run --with matplotlib python scripts/render_multielement_maps.py
+uv run --with matplotlib python scripts/render_multielement_maps.py --region jiangsu
+```
+
+中文字体按平台自动选择；也可用 `--font` 或 `GEOBOUNDARY_MAP_FONT` 指定。图层、配色与
+版式配置见 [maps/README.md](maps/README.md)。
+
+## 项目结构
+
+```text
+src/geoboundary/      # 解析、获取、校验、导出、作业、许可、MCP、CLI、SDK
+schemas/              # manifest / quality / license 等 JSON Schema
+skills/               # 5 个 agent skills
+agents/               # 系统提示词与 MCP 配置示例
+scripts/              # 校验、精度报告、许可审计、地图渲染
+maps/                 # 制图脚本说明、样式示例与本地产物（数据/输出不入库）
+docs/                 # 架构、验收、精度、部署、协议、研究记录
+tests/                # 单元、契约、离线集成、live 测试
+```
 
 ## 开发
 
 ```bash
-uv run pytest
 uv run ruff check .
 uv run mypy src
+uv run pytest -q -rs
+uv run python scripts/check_schemas.py
+uv run python scripts/check_skills.py
+uv run python scripts/license_audit.py
+uv build
+uv run python scripts/check_artifacts.py dist
 ```
+
+live 网络测试默认跳过：
+
+```bash
+GEOBOUNDARY_LIVE=1 uv run pytest -q -rs tests/live -m live
+```
+
+贡献流程见 [CONTRIBUTING.md](CONTRIBUTING.md)，安全报告见 [SECURITY.md](SECURITY.md)，
+发布要求与验收记录见 [docs/requirements.md](docs/requirements.md)。
+
+## 里程碑与发布
+
+M6（生产加固）结论 **PASS**，M5 **CONDITIONAL_PASS**，M4/M3 **PASS**，M2
+**CONDITIONAL_PASS**。验收证据在 `docs/architecture/`，变更记录在
+[CHANGELOG.md](CHANGELOG.md)。版本号遵循语义化版本；tag 为 `v*`，release 工作流构建
+wheel/sdist 并发布 GitHub Release。
 
 ## 许可
 
-项目自身代码许可待所有者决定（见 [ADR-001](docs/architecture/adr-001-composition-first.md)）。数据集许可逐条记录，不随包分发任何数据。
+项目代码与文档采用 [MIT License](LICENSE)。第三方依赖与数据许可分别见
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 与各 dataset 的 `*.license.json`。
+MIT 不改变上游数据的许可义务，也不替代中国国界图件的送审要求。
+
+## 引用
+
+如果本项目的代码或证据模型对你的研究有帮助，可使用 [CITATION.cff](CITATION.cff) 引用。
+地图样例中的上游数据请按其来源分别署名（Natural Earth、OpenStreetMap、阿里云 DataV、
+天地图、Zenodo 等）。

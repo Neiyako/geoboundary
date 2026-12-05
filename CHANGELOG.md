@@ -3,12 +3,25 @@
 本文件记录 GeoBoundary 的重要变更，格式参考
 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循语义化版本。
 验收结论沿用 `docs/architecture/` 的定义：`NOT_RUN`、`CONDITIONAL_PASS` 不写成已完成。
-仓库当前没有带注释的 git tag；以下日期均取自 2026-12-04 的里程碑记录，未虚构更早日期。
+自 0.6.0 起使用 `v*` annotated tag；历史日期取自里程碑记录，不虚构更早日期。
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-05
+
+公开发布工程：MIT 许可、多端适配、精度证据、agent 部署文档与真实图像 README。
+
 ### Added
 
+- 公开发布：MIT 许可证与 ADR-003；`THIRD_PARTY_NOTICES.md` 区分代码、依赖与数据许可。
+- 多端适配：中文字体候选覆盖 macOS/Windows/Linux，支持 `--font` 与
+  `GEOBOUNDARY_MAP_FONT`；Windows 后台作业改用 `DETACHED_PROCESS`；CI 矩阵覆盖
+  Ubuntu/macOS/Windows × Python 3.12/3.13。
+- 发布门禁：`scripts/check_artifacts.py` 跨平台校验 wheel/sdist 不含数据集与测试；
+  `matplotlib` 加入 dev 依赖，修复干净环境无法运行渲染测试的问题。
+- 文档与样例：`docs/requirements.md`、`docs/precision.md`、
+  `docs/agent-deployment.md`、`docs/agent-protocol.md`、`AGENTS.md`、
+  `agents/system-prompt.md`、`docs/images/` 真实地图图片。
 - 天地图官方行政区划源 `tianditu`：CLI / MCP / SDK 接入，需 `TIANDITU_TOKEN`；用系统
   `curl` 传输绕过 WAF，token 不写入 manifest；CGCS2000 与 WGS84 差异 <1 m。
 - 几何精度画像 `processing.precision` 与质量检查 `geometry.precision`：记录顶点数、
@@ -26,6 +39,8 @@
 
 ### Fixed
 
+- 干净环境初始化：`uv sync --locked` 会删除未声明的 matplotlib，导致渲染测试导入失败；
+  已把 matplotlib 加入 dev 依赖并更新 `uv.lock`；版本断言改为读取 `geoboundary.__version__`。
 - 青藏高原图国界不再使用 Natural Earth（按麦克马洪线绘制、缺失藏南约 9 万 km²）：
   94.6°E 处南界由 29.32°N 修正至 27.63°N，插图中国轮廓同步修复并补九段线、台湾；
   删除"不代表主权立场"免责声明；省界由 geoBoundaries 换为与国界同源的 DataV 数据；
@@ -63,6 +78,9 @@
   （3.12/3.13 全步骤）；`live-sources` 三个 live 测试全过，含 wkls 实时几何。
   M6 判定仍为 PASS，证据见 `docs/architecture/evidence/m6-github-actions.txt`
   与 `m6-wkls-live.txt`。
+- 0.6.0 发布准备：本地 `uv sync --locked --dev --extra quality` 后 318 项测试通过、
+  mypy 与 ruff 通过、wheel/sdist 产物门禁通过；三平台 CI 与 release 结果以
+  GitHub Actions 记录为准。精度实测与合规证据见 `docs/precision.md`。
 
 ## [0.5.0] - 2026-12-04
 
