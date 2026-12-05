@@ -7,6 +7,12 @@
 
 ## [Unreleased]
 
+### Added
+
+- 制图审图号：支持 `review_numbers.<region>`、`layout.<region>.review_number`、
+  顶层 `review_number` 与 CLI `--review-number`；江苏、青藏高原、山东生效，德国不适用；
+  未提供时不显示，`elements.review_number=false` 可关闭。
+
 ### Fixed
 
 - 发布工作流：`uv build` 会在 `dist/` 写入 `.gitignore`，原 `files: dist/*` 会把它作为

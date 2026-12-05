@@ -396,3 +396,52 @@ def test_load_jiangsu_admin_note_includes_both_local_files(render_module, tmp_pa
     assert cities is not None and len(cities) == 1
     assert "province.geojson" in note
     assert "cities.geojson" in note
+
+
+class _FakeFigure:
+    def __init__(self):
+        self.texts = []
+
+    def text(self, x, y, text, **kwargs):
+        self.texts.append((x, y, text, kwargs))
+
+
+def test_review_number_priority_and_applicable_regions(render_module):
+    config = {
+        "elements": {"review_number": True},
+        "review_number": "GLOBAL",
+        "review_numbers": {"jiangsu": "JS-1"},
+        "layout": {
+            "jiangsu": {"review_number": "JS-LAYOUT"},
+            "tibetan": {"review_number": "TIBET"},
+        },
+    }
+
+    assert render_module.resolve_review_number(config, "jiangsu") == "JS-1"
+    assert render_module.resolve_review_number(config, "tibetan") == "TIBET"
+    assert render_module.resolve_review_number(config, "shandong") == "GLOBAL"
+    assert render_module.resolve_review_number(config, "germany") is None
+    assert render_module.resolve_review_number({"review_number": "  "}, "jiangsu") is None
+
+    config["_review_number_override"] = "CLI-1"
+    assert render_module.resolve_review_number(config, "jiangsu") == "CLI-1"
+    assert render_module.resolve_review_number(config, "germany") is None
+
+
+def test_draw_review_number_respects_region_and_toggle(render_module):
+    config = {
+        "elements": {"review_number": True},
+        "review_number": "GS(2026)0001号",
+    }
+    fig = _FakeFigure()
+    render_module.draw_review_number(fig, config, "jiangsu")
+    assert fig.texts[0][2] == "审图号：GS(2026)0001号"
+
+    foreign = _FakeFigure()
+    render_module.draw_review_number(foreign, config, "germany")
+    assert foreign.texts == []
+
+    disabled = _FakeFigure()
+    config["elements"]["review_number"] = False
+    render_module.draw_review_number(disabled, config, "shandong")
+    assert disabled.texts == []

@@ -206,7 +206,8 @@ uv run --with matplotlib python scripts/render_multielement_maps.py --region jia
 ```
 
 中文字体按平台自动选择；也可用 `--font` 或 `GEOBOUNDARY_MAP_FONT` 指定。图层、配色与
-版式配置见 [maps/README.md](maps/README.md)。
+版式配置见 [maps/README.md](maps/README.md)。审图号可用 `--review-number` 或样式文件
+`review_numbers.<region>` 注入；未提供时不显示，德国图不适用中国审图号。
 
 ## 项目结构
 

@@ -13,6 +13,8 @@ uv run --with matplotlib python scripts/render_multielement_maps.py --region sha
 uv run --with matplotlib python scripts/render_multielement_maps.py --palette muted
 uv run --with matplotlib python scripts/render_multielement_maps.py \
   --style maps/style.example.json --region jiangsu
+uv run --with matplotlib python scripts/render_multielement_maps.py --region jiangsu \
+  --review-number "GS(2026)XXXX号"
 uv run --with matplotlib python scripts/render_multielement_maps.py --list-palettes
 # 使用本地官方边界（省界 + 地级市界），优先于在线源
 uv run --with matplotlib python scripts/render_multielement_maps.py --region jiangsu \
@@ -57,7 +59,7 @@ uv run --with matplotlib python scripts/render_multielement_maps.py --region jia
 | `layers.<region>` | `bbox`、`river_widths`、`lake_min_area_m2`、`scale_km` |
 | `layers.overlays` | 自定义边界叠加，见下 |
 | `labels.<region>` | `cities`、`extra_cities`、`lake_labels`、`province_labels`、`mountain_labels`、`physical`、`water`、`context`、`admin2_label`、`extra` |
-| `review_number` | 审图号；提供时标注在图面右下角，未提供不显示 |
+| `review_number` / `review_numbers.<region>` | 中国国界图件审图号；江苏/青藏高原/山东生效，德国不适用。优先级：CLI `--review-number` > `review_numbers.<region>` > `layout.<region>.review_number` > `review_number`；未提供不显示 |
 | `credit` | 制图单位，写入来源注记（默认 `GeoBoundary`） |
 
 区域键为 `jiangsu`、`tibetan`、`germany` 或 `shandong`。`cities` 形如 `[名称, 经度, 纬度]`，会整体替换默认城市
@@ -88,6 +90,29 @@ uv run --with matplotlib python scripts/render_multielement_maps.py --region jia
 ```
 
 叠加路径相对样式文件所在目录解析；`labels.<region>.extra` 的 `lon/lat` 为 WGS84 经纬度。
+
+## 审图号
+
+中国国界图件向社会公开前须按《地图管理条例》送审并标注审图号。提供方式按优先级从高到低：
+
+1. CLI `--review-number`
+2. 样式文件 `review_numbers.<region>`
+3. 样式文件 `layout.<region>.review_number`
+4. 样式文件 `review_number`
+
+```json
+{
+  "review_numbers": {
+    "jiangsu": "GS(2026)XXXX号",
+    "shandong": "GS(2026)XXXX号",
+    "tibetan": "GS(2026)XXXX号"
+  }
+}
+```
+
+江苏、青藏高原、山东会读取该字段并画在右下角；德国图不适用中国审图号。未提供时图面不显示，
+不会伪造审图号；`elements.review_number=false` 可关闭该图层。多区域制图建议用
+`review_numbers` 分别指定，避免把同一审图号套到不同图件。
 
 ## 数据与产物
 

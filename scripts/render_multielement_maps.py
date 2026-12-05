@@ -255,6 +255,7 @@ DEFAULT_CONFIG = {
         "inset": True,
         "title": True,
         "source_note": True,
+        "review_number": True,
     },
     "graticule": {"jiangsu": 1.0, "tibetan": 5.0, "germany": 2.0, "shandong": 1.0},
     "layout": {
@@ -1361,6 +1362,43 @@ def add_source_note(fig, text: str) -> None:
              wrap=True)
 
 
+REVIEW_NUMBER_REGIONS = frozenset({"jiangsu", "tibetan", "shandong"})
+
+
+def resolve_review_number(config: dict, region: str) -> str | None:
+    """按 CLI > 区域映射 > 版式 > 全局的顺序取审图号；非中国图件不适用。"""
+    if region not in REVIEW_NUMBER_REGIONS:
+        return None
+    override = config.get("_review_number_override")
+    if override is not None:
+        text = str(override).strip()
+        return text or None
+    value = None
+    per_region = config.get("review_numbers")
+    if isinstance(per_region, dict):
+        value = per_region.get(region)
+    if value is None:
+        layout = config.get("layout", {}).get(region, {})
+        if isinstance(layout, dict):
+            value = layout.get("review_number")
+    if value is None:
+        value = config.get("review_number")
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text or None
+
+
+def draw_review_number(fig, config: dict, region: str) -> None:
+    """仅中国国界图件绘制审图号；未提供或关闭图层时不显示。"""
+    if not config.get("elements", {}).get("review_number", True):
+        return
+    value = resolve_review_number(config, region)
+    if value:
+        fig.text(0.985, 0.012, f"审图号：{value}", fontsize=7.2,
+                 color="0.2", ha="right", va="bottom")
+
+
 def style_axes(ax) -> None:
     ax.set_xticks([])
     ax.set_yticks([])
@@ -2143,6 +2181,8 @@ def render_jiangsu(
             f"配色：{config['palette']}。"
         )
 
+    draw_review_number(fig, config, "jiangsu")
+
     OUT.mkdir(parents=True, exist_ok=True)
     path = OUT / layout.get("output", "jiangsu_multielement.png")
     fig.savefig(path, dpi=220, facecolor="white")
@@ -2425,10 +2465,7 @@ def render_tibetan(
                      "   |   Tibetan Plateau, Multi-element Map"),
                  fontsize=9.5, color=colors["subtitle"], ha="left", va="top")
 
-    review_number = config.get("review_number") or layout.get("review_number")
-    if review_number:
-        fig.text(0.985, 0.012, f"审图号：{review_number}", fontsize=7.2,
-                 color="0.2", ha="right", va="bottom")
+    draw_review_number(fig, config, "tibetan")
 
     if on.get("colorbar", True) and on.get("relief", True):
         add_colorbar(fig, framed["colorbar"], 6500,
@@ -2938,6 +2975,8 @@ def render_shandong(
             f"配色：{config['palette']}；行政边界仅用于制图示意。"
         )
 
+    draw_review_number(fig, config, "shandong")
+
     OUT.mkdir(parents=True, exist_ok=True)
     path = OUT / layout.get("output", "shandong_multielement.png")
     fig.savefig(path, dpi=220, facecolor="white")
@@ -2978,6 +3017,10 @@ def main(argv: list[str] | None = None) -> int:
         "--font", default=None,
         help="中文字体名（默认按平台自动选择，也可用 GEOBOUNDARY_MAP_FONT）",
     )
+    parser.add_argument(
+        "--review-number", default=None,
+        help="中国国界图件审图号（江苏/青藏高原/山东）；多区域请用样式文件 review_numbers.<region>",
+    )
     parser.add_argument("--list-palettes", action="store_true", help="列出可用配色后退出")
     args = parser.parse_args(argv)
 
@@ -2988,6 +3031,9 @@ def main(argv: list[str] | None = None) -> int:
     config = load_config(args.style, args.palette)
     if args.no_inset:
         config["elements"]["inset"] = False
+    if args.review_number:
+        config["_review_number_override"] = args.review_number
+        config["elements"]["review_number"] = True
 
     override = args.font or os.environ.get("GEOBOUNDARY_MAP_FONT")
     font = select_cjk_font(override=override)
