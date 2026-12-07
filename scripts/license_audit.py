@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 import tomllib
 from importlib.metadata import PackageNotFoundError, metadata, version
@@ -120,12 +121,52 @@ def _license_of(package: str) -> str | None:
 def _accepted(license_text: str | None) -> bool:
     if not license_text:
         return False
-    normalized = license_text.replace(" ", "-").upper()
+    return _eval_expression(license_text.strip())
+
+
+def _eval_expression(text: str) -> bool:
+    text = _strip_outer_parentheses(text.strip())
+    parts = _split_top_level(text, "OR")
+    if len(parts) > 1:
+        return any(_eval_expression(part) for part in parts)
+    parts = _split_top_level(text, "AND")
+    if len(parts) > 1:
+        return all(_eval_expression(part) for part in parts)
+    normalized = text.replace(" ", "-").upper()
     return any(
         normalized == item.upper().replace(" ", "-")
-        or normalized.startswith(item.upper().replace(" ", "-"))
+        or normalized.startswith(item.upper().replace(" ", "-") + "-")
         for item in ALLOWED
     )
+
+
+def _strip_outer_parentheses(text: str) -> str:
+    while text.startswith("(") and text.endswith(")"):
+        depth = 0
+        for index, char in enumerate(text):
+            if char == "(":
+                depth += 1
+            elif char == ")":
+                depth -= 1
+                if depth == 0 and index != len(text) - 1:
+                    return text
+        text = text[1:-1].strip()
+    return text
+
+
+def _split_top_level(text: str, operator: str) -> list[str]:
+    pattern = re.compile(rf"\s+{operator}\s+", re.IGNORECASE)
+    parts: list[str] = []
+    start = 0
+    for match in pattern.finditer(text):
+        prefix = text[: match.start()]
+        if prefix.count("(") == prefix.count(")"):
+            parts.append(text[start : match.start()].strip())
+            start = match.end()
+    if parts:
+        parts.append(text[start:].strip())
+        return parts
+    return [text]
 
 
 def main() -> int:
@@ -170,6 +211,22 @@ def main() -> int:
         for problem in problems:
             print(f"  - {problem}", file=sys.stderr)
         return 1
+    not_run = [
+        str(row["package"]) for row in rows if row["status"] == "not_installed"
+    ]
+    if not_run:
+        joined = ", ".join(not_run)
+        if "--strict" in sys.argv:
+            print(
+                f"\nlicense audit failed: NOT_RUN (extras not installed): {joined}",
+                file=sys.stderr,
+            )
+            return 1
+        print(
+            f"\nlicense audit: checked {len(rows) - len(not_run)} packages;"
+            f" NOT_RUN (not installed): {joined}"
+        )
+        return 0
     print(f"\nlicense audit passed ({len(rows)} packages)")
     return 0
 

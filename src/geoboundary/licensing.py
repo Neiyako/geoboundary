@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 
 from .errors import LicenseBlockedError
@@ -9,6 +10,18 @@ from .models import LicenseEvidence, LicenseObligations, LicenseSummary
 
 UNKNOWN_LICENSE_TOKENS = {"", "na", "n/a", "none", "null", "unknown", "not specified"}
 UNKNOWN_LICENSE_REASON = "许可缺失或不在标准映射中；不能默认视为允许"
+_RESTRICTED_PATTERNS = (
+    re.compile(r"\bnon[- ]?commercial\b"),
+    re.compile(r"\bby[- ]?nc\b"),
+    re.compile(r"\bnc\b"),
+    re.compile(r"\bno[- ]?deriv(?:ative)?s?\b"),
+    re.compile(r"\bby[- ]?nd\b"),
+    re.compile(r"\bnd\b"),
+)
+
+
+def _has_restricted_terms(normalized: str) -> bool:
+    return any(pattern.search(normalized) for pattern in _RESTRICTED_PATTERNS)
 
 
 def license_flags(name: str | None) -> dict[str, bool | None]:
@@ -22,6 +35,15 @@ def license_flags(name: str | None) -> dict[str, bool | None]:
             "special_use": None,
         }
     normalized = name.casefold()
+    if _has_restricted_terms(normalized):
+        # NC/ND 的义务无法用当前 flags 完整表达；保守地保持未知，等待人工复核。
+        return {
+            "commercial_use": None,
+            "redistribution_allowed": None,
+            "share_alike": None,
+            "must_indicate_changes": None,
+            "special_use": None,
+        }
     if "open database license" in normalized or "odbl" in normalized:
         return {
             "commercial_use": True,
@@ -68,6 +90,11 @@ def license_is_unknown(evidence: LicenseEvidence) -> str | None:
     name = (evidence.name or "").strip()
     if name.casefold() in UNKNOWN_LICENSE_TOKENS:
         return UNKNOWN_LICENSE_REASON
+    if _has_restricted_terms(name.casefold()):
+        return (
+            "许可含 NonCommercial/NoDerivatives 限制；现有义务模型无法完整表达，"
+            "需人工复核"
+        )
     if (
         evidence.redistribution_allowed is None
         and evidence.commercial_use is None

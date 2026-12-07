@@ -59,7 +59,7 @@ uv run --with matplotlib python scripts/render_multielement_maps.py --region jia
 | `layers.<region>` | `bbox`、`river_widths`、`lake_min_area_m2`、`scale_km` |
 | `layers.overlays` | 自定义边界叠加，见下 |
 | `labels.<region>` | `cities`、`extra_cities`、`lake_labels`、`province_labels`、`mountain_labels`、`physical`、`water`、`context`、`admin2_label`、`extra` |
-| `review_number` / `review_numbers.<region>` | 中国国界图件审图号；江苏/青藏高原/山东生效，德国不适用。优先级：CLI `--review-number` > `review_numbers.<region>` > `layout.<region>.review_number` > `review_number`；未提供不显示 |
+| `review_number` / `review_numbers.<region>` | 中国国界图件审图号；江苏/青藏高原/山东生效，德国不适用。优先级：CLI `--review-number` > `review_numbers.<region>` > `layout.<region>.review_number` > `review_number`；中国区域未提供时渲染失败（fail closed） |
 | `credit` | 制图单位，写入来源注记（默认 `GeoBoundary`） |
 
 区域键为 `jiangsu`、`tibetan`、`germany` 或 `shandong`。`cities` 形如 `[名称, 经度, 纬度]`，会整体替换默认城市
@@ -110,9 +110,10 @@ uv run --with matplotlib python scripts/render_multielement_maps.py --region jia
 }
 ```
 
-江苏、青藏高原、山东会读取该字段并画在右下角；德国图不适用中国审图号。未提供时图面不显示，
-不会伪造审图号；`elements.review_number=false` 可关闭该图层。多区域制图建议用
-`review_numbers` 分别指定，避免把同一审图号套到不同图件。
+江苏、青藏高原、山东会读取该字段并画在右下角；德国图不适用中国审图号。中国区域未提供时
+渲染失败（fail closed），不会伪造审图号；`elements.review_number=false` 可显式关闭该图层。多区域制图建议用
+`review_numbers` 分别指定，避免把同一审图号套到不同图件。新增中国区域需在
+`layout.<region>.review_number_required` 显式声明适用性。
 
 ## 数据与产物
 
@@ -131,7 +132,7 @@ uv run --with matplotlib python scripts/render_multielement_maps.py --region jia
   OpenStreetMap（ODbL）补齐；
 - 地形：AWS elevation-tiles-prod terrarium（SRTM/ETOPO/NED 衍生）；
 - 地图合规：涉及中国国界的图件向社会公开前须按《地图管理条例》送审并标注审图号。
-  审图号通过样式文件顶层 `review_number` 字段提供，未提供时图面不标注；仓库不自带
+  审图号通过样式文件顶层 `review_number` 字段提供，中国区域未提供时渲染失败；仓库不自带
   标准画法图，正式出版应优先使用国家基础地理信息中心 1:100 万 BOUA 或自然资源部
   标准画法图。
 - 输出 PNG 为 220 dpi，`maps/out/map_metadata.json` 记录来源、投影、配色与关闭的图层。

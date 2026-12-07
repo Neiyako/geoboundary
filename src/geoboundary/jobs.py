@@ -56,7 +56,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     updated_at TEXT NOT NULL,
     parameters TEXT NOT NULL,
     result TEXT,
-    error TEXT
+    error TEXT,
+    executor_pid INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status);
 """
@@ -87,6 +88,7 @@ class JobRecord(GeoModel):
     parameters: dict[str, Any] = Field(default_factory=dict)
     result: Any = None
     error: dict[str, Any] | None = None
+    executor_pid: int | None = None
 
 
 class JobResult(GeoModel):
@@ -147,7 +149,46 @@ def _row_to_record(row: sqlite3.Row) -> JobRecord:
         parameters=json.loads(row["parameters"]),
         result=json.loads(row["result"]) if row["result"] is not None else None,
         error=json.loads(row["error"]) if row["error"] is not None else None,
+        executor_pid=(
+            int(row["executor_pid"]) if row["executor_pid"] is not None else None
+        ),
     )
+
+
+def _pid_alive(pid: int) -> bool:
+    """跨平台判断进程是否仍存活；不支持的平台按存活处理以避免误杀。"""
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        import ctypes
+
+        process_query_limited_information = 0x1000
+        still_active = 259
+        windll = getattr(ctypes, "windll", None)
+        if windll is None:
+            return True
+        kernel32 = windll.kernel32
+        handle = kernel32.OpenProcess(
+            process_query_limited_information, False, pid
+        )
+        if not handle:
+            return False
+        try:
+            exit_code = ctypes.c_ulong()
+            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+                return True
+            return exit_code.value == still_active
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
 
 
 def _interrupted_error() -> dict[str, Any]:
@@ -198,6 +239,12 @@ class JobStore:
                     raise
                 time.sleep(0.05)
         self._conn.executescript(_SCHEMA)
+        columns = {
+            str(row["name"])
+            for row in self._conn.execute("PRAGMA table_info(jobs)").fetchall()
+        }
+        if "executor_pid" not in columns:
+            self._conn.execute("ALTER TABLE jobs ADD COLUMN executor_pid INTEGER")
         self._conn.commit()
 
     def __enter__(self) -> JobStore:
@@ -346,12 +393,16 @@ class JobStore:
             new_status = status or current.status
             new_progress = current.progress if progress is None else progress
             new_message = current.message if message is None else message
+            new_executor_pid = current.executor_pid
+            if status is JobStatus.RUNNING and new_executor_pid is None:
+                new_executor_pid = os.getpid()
             stored_result = row["result"] if encoded_result is _UNSET else encoded_result
             stored_error = row["error"] if encoded_error is _UNSET else encoded_error
             now = utc_now()
-            self._conn.execute(
+            cursor = self._conn.execute(
                 "UPDATE jobs SET status = ?, progress = ?, message = ?, updated_at = ?,"
-                " result = ?, error = ? WHERE job_id = ?",
+                " result = ?, error = ?, executor_pid = ?"
+                " WHERE job_id = ? AND status NOT IN (?, ?, ?)",
                 (
                     new_status.value,
                     new_progress,
@@ -359,9 +410,21 @@ class JobStore:
                     now.isoformat(),
                     stored_result,
                     stored_error,
+                    new_executor_pid,
                     job_id,
+                    JobStatus.SUCCEEDED.value,
+                    JobStatus.FAILED.value,
+                    JobStatus.CANCELLED.value,
                 ),
             )
+            if cursor.rowcount == 0:
+                # 另一进程在 SELECT 与 UPDATE 之间写入了终态，不能覆盖。
+                raise JobError(
+                    f"job {job_id!r} already finished with status"
+                    f" {current.status.value!r}",
+                    code="invalid_job_state",
+                    suggestions=["Query the job to inspect its persisted outcome."],
+                )
         return JobRecord(
             job_id=current.job_id,
             status=new_status,
@@ -372,6 +435,7 @@ class JobStore:
             parameters=current.parameters,
             result=current.result if result is _UNSET else result,
             error=current.error if error is _UNSET else error,
+            executor_pid=new_executor_pid,
         )
 
     def cancel(self, job_id: str, *, message: str = "cancelled") -> JobRecord:
@@ -389,19 +453,20 @@ class JobStore:
             return self.get(job_id)
 
     def recover_interrupted(self) -> builtins.list[JobRecord]:
-        """把上次进程遗留的 running 作业标记为 failed/interrupted 并返回它们。"""
+        """回收 owner 已死的 running 作业；其他进程仍存活的作业保持不变。"""
 
         self._ensure_open()
         with self._lock:
-            job_ids = [
-                row["job_id"]
-                for row in self._conn.execute(
-                    "SELECT job_id FROM jobs WHERE status = ? ORDER BY seq ASC",
-                    (JobStatus.RUNNING.value,),
-                ).fetchall()
-            ]
+            rows = self._conn.execute(
+                "SELECT job_id, executor_pid FROM jobs WHERE status = ? ORDER BY seq ASC",
+                (JobStatus.RUNNING.value,),
+            ).fetchall()
         recovered: builtins.list[JobRecord] = []
-        for job_id in job_ids:
+        for row in rows:
+            job_id = str(row["job_id"])
+            pid = row["executor_pid"]
+            if pid is not None and _pid_alive(int(pid)):
+                continue
             try:
                 record = self.update(
                     job_id,

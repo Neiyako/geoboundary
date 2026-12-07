@@ -93,7 +93,7 @@ def validate_dataset(dataset_path: str | Path, *, profile: str | None = None) ->
             )
         )
     if not any(check.check_id == "geometry.precision" for check in checks):
-        checks.append(_precision_check(frame, len(frame)))
+        checks.append(_precision_check(frame))
     verdict = derive_verdict(checks)
     return QualityReport(
         dataset_path=str(data_path),
@@ -501,9 +501,9 @@ def _load_repairs(path: Path, data_path: Path) -> tuple[list[RepairRecord], list
     return repairs, notes
 
 
-def _precision_check(frame: gpd.GeoDataFrame, feature_count: int) -> QualityCheck:
-    sample = frame if feature_count <= 5000 else frame.iloc[:2000]
-    precision = profile_geometry(sample)
+def _precision_check(frame: gpd.GeoDataFrame) -> QualityCheck:
+    # 必须全量测量：抽样可能漏掉粗要素并给出错误的 PASS。
+    precision = profile_geometry(frame)
     coarse_km = precision.get("max_feature_mean_segment_km")
     if precision.get("vertices"):
         status = (
@@ -515,8 +515,6 @@ def _precision_check(frame: gpd.GeoDataFrame, feature_count: int) -> QualityChec
             f"最粗要素平均边长 {coarse_km} km（阈值 {MAX_MEAN_SEGMENT_KM} km）；"
             f"顶点 {precision['vertices']}，要素 {precision['features']}"
         )
-        if feature_count > 5000:
-            message += "（仅抽样前 2000 个要素）"
         evidence = "; ".join(
             f"{item['name'] or item['index']}: {item['mean_segment_km']} km"
             for item in precision.get("coarse_features", [])
@@ -650,7 +648,7 @@ def _builtin_checks(frame: gpd.GeoDataFrame) -> list[QualityCheck]:
         )
     )
 
-    checks.append(_precision_check(frame, feature_count))
+    checks.append(_precision_check(frame))
 
     attribute_columns = [column for column in frame.columns if column != frame.geometry.name]
     checks.append(

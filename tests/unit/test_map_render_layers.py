@@ -445,3 +445,19 @@ def test_draw_review_number_respects_region_and_toggle(render_module):
     config["elements"]["review_number"] = False
     render_module.draw_review_number(disabled, config, "shandong")
     assert disabled.texts == []
+
+
+def test_draw_review_number_fails_closed_without_number(render_module):
+    config = {"elements": {"review_number": True}}
+    with pytest.raises(ValueError):
+        render_module.draw_review_number(_FakeFigure(), config, "jiangsu")
+
+
+def test_review_number_override_works_for_declared_region(render_module):
+    config = {
+        "elements": {"review_number": True},
+        "layout": {"new-china": {"review_number_required": True}},
+        "_review_number_override": "GS(2026)9999号",
+    }
+    assert render_module.resolve_review_number(config, "new-china") == "GS(2026)9999号"
+    assert render_module.resolve_review_number(config, "germany") is None

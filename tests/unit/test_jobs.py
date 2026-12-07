@@ -276,7 +276,8 @@ def test_runner_cancellation_is_cooperative_and_not_success(tmp_path: Path):
         reopened.close()
 
 
-def test_recover_interrupted_marks_running_jobs_failed(tmp_path: Path):
+def test_recover_interrupted_marks_running_jobs_failed(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr("geoboundary.jobs._pid_alive", lambda pid: False)
     path = tmp_path / "jobs.sqlite3"
     store = JobStore(path)
     store.create(job_id="running")
@@ -298,5 +299,49 @@ def test_recover_interrupted_marks_running_jobs_failed(tmp_path: Path):
         assert record.error["suggestions"]
         assert reopened.get("queued").status is JobStatus.QUEUED
         assert reopened.recover_interrupted() == []
+    finally:
+        reopened.close()
+
+
+def test_recover_interrupted_skips_jobs_with_live_owner(tmp_path: Path, monkeypatch):
+    path = tmp_path / "jobs.sqlite3"
+    store = JobStore(path)
+    store.create(job_id="live")
+    store.update("live", status=JobStatus.RUNNING, progress=0.2)
+    store.close()
+
+    monkeypatch.setattr("geoboundary.jobs._pid_alive", lambda pid: True)
+    reopened = JobStore(path)
+    try:
+        assert reopened.recover_interrupted() == []
+        assert reopened.get("live").status is JobStatus.RUNNING
+    finally:
+        reopened.close()
+
+
+def test_update_cannot_overwrite_terminal_row(tmp_path: Path, monkeypatch):
+    import geoboundary.jobs as jobs_module
+
+    path = tmp_path / "jobs.sqlite3"
+    store = JobStore(path)
+    try:
+        store.create(job_id="done")
+        store.update("done", status=JobStatus.CANCELLED)
+        original = jobs_module._row_to_record
+
+        def stale(row):
+            return original(row).model_copy(update={"status": JobStatus.RUNNING})
+
+        monkeypatch.setattr(jobs_module, "_row_to_record", stale)
+        with pytest.raises(JobError) as excinfo:
+            store.update("done", progress=0.5)
+        assert excinfo.value.code == "invalid_job_state"
+    finally:
+        monkeypatch.undo()
+        store.close()
+
+    reopened = JobStore(path)
+    try:
+        assert reopened.get("done").status is JobStatus.CANCELLED
     finally:
         reopened.close()

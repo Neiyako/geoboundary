@@ -349,3 +349,19 @@ def test_injected_adapter_not_closed(fake_geoboundaries) -> None:
     gb = GeoBoundary(geoboundaries=fake_geoboundaries)
     gb.close()
     assert fake_geoboundaries.closed is False
+
+
+def test_sdk_accepts_tianditu_source() -> None:
+    from geoboundary.sdk import _normalize_source_id
+
+    assert _normalize_source_id("tianditu") == "tianditu"
+
+
+def test_sdk_rejects_osm_bbox() -> None:
+    candidate = RegionCandidate(name="Shandong", source="osm", id="123")
+    with GeoBoundary() as gb, pytest.raises(ValidationInputError):
+        gb.fetch(
+            Region.from_candidate(candidate),
+            source="osm",
+            bbox=(0, 0, 1, 1),
+        )

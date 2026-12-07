@@ -1365,9 +1365,17 @@ def add_source_note(fig, text: str) -> None:
 REVIEW_NUMBER_REGIONS = frozenset({"jiangsu", "tibetan", "shandong"})
 
 
+def _review_number_required(config: dict, region: str) -> bool:
+    """中国国界图件必须标注审图号；新增区域用 layout.<region>.review_number_required 声明。"""
+    if region in REVIEW_NUMBER_REGIONS:
+        return True
+    layout = config.get("layout", {}).get(region, {})
+    return isinstance(layout, dict) and layout.get("review_number_required") is True
+
+
 def resolve_review_number(config: dict, region: str) -> str | None:
     """按 CLI > 区域映射 > 版式 > 全局的顺序取审图号；非中国图件不适用。"""
-    if region not in REVIEW_NUMBER_REGIONS:
+    if not _review_number_required(config, region):
         return None
     override = config.get("_review_number_override")
     if override is not None:
@@ -1390,13 +1398,19 @@ def resolve_review_number(config: dict, region: str) -> str | None:
 
 
 def draw_review_number(fig, config: dict, region: str) -> None:
-    """仅中国国界图件绘制审图号；未提供或关闭图层时不显示。"""
+    """中国国界图件缺少审图号时失败关闭；显式关闭图层时不绘制。"""
     if not config.get("elements", {}).get("review_number", True):
         return
     value = resolve_review_number(config, region)
     if value:
         fig.text(0.985, 0.012, f"审图号：{value}", fontsize=7.2,
                  color="0.2", ha="right", va="bottom")
+        return
+    if _review_number_required(config, region):
+        raise ValueError(
+            f"区域 {region!r} 使用中国国界，公开前必须提供审图号："
+            "使用 --review-number 或样式文件 review_numbers.<region>"
+        )
 
 
 def style_axes(ax) -> None:
@@ -3019,7 +3033,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--review-number", default=None,
-        help="中国国界图件审图号（江苏/青藏高原/山东）；多区域请用样式文件 review_numbers.<region>",
+        help="中国国界图件审图号；多区域请用样式文件 review_numbers.<region>",
     )
     parser.add_argument("--list-palettes", action="store_true", help="列出可用配色后退出")
     args = parser.parse_args(argv)

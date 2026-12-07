@@ -170,6 +170,10 @@ def build_server(
             raise ValidationInputError(
                 "天地图按行政区名称获取，不支持 bbox 裁剪",
             )
+        elif source_id == "osm" and bbox is not None:
+            raise ValidationInputError(
+                "OSM 不支持 bbox 裁剪；请改用 source='naturalearth'",
+            )
         return parameters
 
     def run_fetch(

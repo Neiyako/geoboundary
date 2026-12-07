@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -65,17 +66,21 @@ class Cache:
             meta_path.unlink(missing_ok=True)
 
         entry_dir.mkdir(parents=True, exist_ok=True)
-        tmp_path = entry_dir / "download.tmp"
-        result = download(
-            url,
-            tmp_path,
-            client=client,
-            max_bytes=max_bytes,
-            expected_sha256=expected,
-            on_bytes=on_bytes,
-        )
-        final_path = self.root / result.sha256
-        os.replace(tmp_path, final_path)
+        # 唯一暂存文件：同一 URL 的并发下载不能共用路径，否则 os.replace 会互相移走。
+        tmp_path = entry_dir / f"download.{os.getpid()}.{uuid.uuid4().hex}.tmp"
+        try:
+            result = download(
+                url,
+                tmp_path,
+                client=client,
+                max_bytes=max_bytes,
+                expected_sha256=expected,
+                on_bytes=on_bytes,
+            )
+            final_path = self.root / result.sha256
+            os.replace(tmp_path, final_path)
+        finally:
+            tmp_path.unlink(missing_ok=True)
         meta = {
             "url": url,
             "sha256": result.sha256,

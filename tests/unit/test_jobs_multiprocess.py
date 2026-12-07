@@ -41,13 +41,14 @@ def test_two_processes_create_jobs_concurrently(tmp_path):
         store.close()
 
 
-def test_reopen_recovers_running_job(tmp_path):
+def test_reopen_recovers_running_job(tmp_path, monkeypatch):
     path = tmp_path / "jobs.sqlite3"
     first = JobStore(path)
     record = first.create({"task": "interrupted"})
     first.update(record.job_id, status=JobStatus.RUNNING, progress=0.4)
     first.close()
 
+    monkeypatch.setattr("geoboundary.jobs._pid_alive", lambda pid: False)
     second = JobStore(path)
     try:
         recovered = second.recover_interrupted()

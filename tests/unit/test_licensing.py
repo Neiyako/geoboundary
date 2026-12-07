@@ -95,3 +95,27 @@ def test_mixed_licenses_union_obligations():
     ]
     assert any("2 种不同许可" in warning for warning in summary.warnings)
     assert summary.blocked is False
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "CC BY-NC 4.0",
+        "Creative Commons Attribution-NonCommercial 4.0",
+        "CC BY-ND 4.0",
+        "Creative Commons Attribution-NoDerivatives 4.0",
+    ],
+)
+def test_noncommercial_and_noderivatives_are_not_permissive(name):
+    flags = license_flags(name)
+    assert flags == {
+        "commercial_use": None,
+        "redistribution_allowed": None,
+        "share_alike": None,
+        "must_indicate_changes": None,
+        "special_use": None,
+    }
+    summary = summarize_licenses([_evidence(name)])
+    assert summary.blocked is True
+    assert summary.unknown
+    assert any("NonCommercial" in reason for reason in summary.unknown)

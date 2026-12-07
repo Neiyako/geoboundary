@@ -178,6 +178,7 @@ class TiandituSource:
                 [curl, "-sS", "--max-time", "60", "--config", "-"],
                 input=config,
                 text=True,
+                encoding="utf-8",
                 capture_output=True,
                 timeout=90,
                 check=False,

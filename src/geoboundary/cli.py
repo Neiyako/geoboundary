@@ -149,6 +149,12 @@ def fetch(
     bbox: str | None = typer.Option(
         None, "--bbox", help="xmin,ymin,xmax,ymax（EPSG:4326，仅 Natural Earth）"
     ),
+    osm_ref: str | None = typer.Option(
+        None, "--osm-ref", help="OSM 要素引用（relation/way id）"
+    ),
+    admin_level: str | None = typer.Option(
+        None, "--admin-level", help="OSM 行政级别（如 8）"
+    ),
     output_dir: Path | None = typer.Option(  # noqa: B008
         None, "--output-dir", help="数据集输出根目录（默认 GEOBOUNDARY_HOME/datasets）"
     ),
@@ -166,6 +172,8 @@ def fetch(
             variant=variant,
             scale=scale,
             bbox=bbox,
+            osm_ref=osm_ref,
+            admin_level=admin_level,
             output_dir=output_dir,
         )
         if background or parameters["source_id"] == "cgaz":
@@ -216,6 +224,8 @@ def _fetch_parameters(
     variant: str,
     scale: str,
     bbox: str | None,
+    osm_ref: str | None,
+    admin_level: str | None,
     output_dir: Path | None,
 ) -> dict[str, Any]:
     source_id = _normalize_source_id(source)
@@ -239,6 +249,8 @@ def _fetch_parameters(
         "scale": scale,
         "bbox": list(parsed_bbox) if parsed_bbox is not None else None,
         "output_dir": str(output_dir.expanduser()) if output_dir is not None else None,
+        "osm_ref": osm_ref,
+        "admin_level": admin_level,
     }
     if source_id == "cgaz":
         if region_ref.strip().lower() not in CGAZ_GLOBAL_REFS:
@@ -266,6 +278,10 @@ def _fetch_parameters(
     elif source_id == "tianditu" and parameters["bbox"] is not None:
         raise ValidationInputError(
             "天地图按行政区名称获取，不支持 bbox 裁剪",
+        )
+    elif source_id == "osm" and parameters["bbox"] is not None:
+        raise ValidationInputError(
+            "OSM 不支持 bbox 裁剪；请改用 --source naturalearth",
         )
     return parameters
 
@@ -351,7 +367,12 @@ def _run_fetch(
         if source_id == "wkls":
             return adapter.fetch(str(parameters["region_ref"]), output_dir=destination)
         if source_id == "osm":
-            return adapter.fetch(str(parameters["region_ref"]), output_dir=destination)
+            return adapter.fetch(
+                str(parameters["region_ref"]),
+                osm_ref=parameters.get("osm_ref"),
+                admin_level=parameters.get("admin_level"),
+                output_dir=destination,
+            )
         if source_id == "tianditu":
             return adapter.fetch(str(parameters["region_ref"]), output_dir=destination)
         iso3, adm = _parse_region_ref(

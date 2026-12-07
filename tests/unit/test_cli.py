@@ -14,7 +14,7 @@ import pytest
 from typer.testing import CliRunner
 
 from geoboundary import __version__, cli
-from geoboundary.errors import LicenseBlockedError
+from geoboundary.errors import LicenseBlockedError, ValidationInputError
 from geoboundary.fingerprint import file_sha256
 from geoboundary.jobs import JobStatus, JobStore, default_jobs_path
 from geoboundary.lockfile import write_lockfile
@@ -811,3 +811,34 @@ def test_job_wait_blocks_until_terminal(cli_home):
     payload = json.loads(result.stdout)
     assert payload["job"]["status"] == "succeeded"
     assert payload["job"]["result"] == {"dataset_id": "x"}
+
+
+def test_fetch_parameters_forward_osm_options(tmp_path):
+    parameters = cli._fetch_parameters(
+        "Shandong",
+        source="osm",
+        level="ADM1",
+        variant="simplified",
+        scale="10m",
+        bbox=None,
+        osm_ref="12345",
+        admin_level="8",
+        output_dir=tmp_path,
+    )
+    assert parameters["osm_ref"] == "12345"
+    assert parameters["admin_level"] == "8"
+
+
+def test_fetch_parameters_rejects_osm_bbox():
+    with pytest.raises(ValidationInputError):
+        cli._fetch_parameters(
+            "Shandong",
+            source="osm",
+            level="ADM1",
+            variant="simplified",
+            scale="10m",
+            bbox="0,0,1,1",
+            osm_ref=None,
+            admin_level=None,
+            output_dir=None,
+        )

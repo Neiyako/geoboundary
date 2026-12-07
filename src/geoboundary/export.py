@@ -194,6 +194,23 @@ def _load_dataset(path: Path) -> tuple[gpd.GeoDataFrame, DatasetManifest, Path]:
         source_file = next((item for item in candidates if item.is_file()), None)
     else:
         source_file = path
+        declared = {
+            os.path.normcase(str((dataset_dir / layer.path).resolve()))
+            for layer in manifest.layers
+        }
+        declared.update(
+            os.path.normcase(str((dataset_dir / name).resolve()))
+            for name in manifest.checksums
+        )
+        if os.path.normcase(str(source_file.resolve())) not in declared:
+            raise ExportError(
+                f"文件不属于该 dataset 的 manifest：{path}",
+                code="dataset_not_in_manifest",
+                suggestions=[
+                    "直接传入 fetch_boundary 生成的 dataset 目录",
+                    "或传入 manifest.layers/checksums 中声明的文件",
+                ],
+            )
     if source_file is None or not source_file.is_file():
         raise ExportError(
             f"manifest 指向的数据文件不存在：{manifest_path}",

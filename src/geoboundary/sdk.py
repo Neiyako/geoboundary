@@ -33,7 +33,9 @@ if TYPE_CHECKING:
     from .sources.osm import OsmSource
     from .sources.wkls import WklsSource
 
-_KNOWN_SOURCES = frozenset({"geoboundaries", "naturalearth", "wkls", "osm", "cgaz"})
+_KNOWN_SOURCES = frozenset(
+    {"geoboundaries", "naturalearth", "wkls", "osm", "cgaz", "tianditu"}
+)
 _SOURCE_ALIASES = {"overture": "wkls", "overture-wkls": "wkls"}
 _ISO3_TAIL = re.compile(r"([A-Za-z]{3})")
 
@@ -267,6 +269,7 @@ class GeoBoundary:
         bbox: Sequence[float] | None = None,
         output_dir: str | Path | None = None,
         osm_ref: str | None = None,
+        admin_level: str | None = None,
     ) -> BoundaryDataset:
         """按来源获取单个区域的边界；多候选或空列表直接拒绝。"""
         candidate = _single_candidate(region)
@@ -278,6 +281,10 @@ class GeoBoundary:
         if source_id == "cgaz" and bbox is not None:
             raise ValidationInputError(
                 "CGAZ 不支持 bbox 裁剪；请改用 source='naturalearth'",
+            )
+        if source_id == "osm" and bbox is not None:
+            raise ValidationInputError(
+                "OSM 不支持 bbox 裁剪；请改用 source='naturalearth'",
             )
         if source_id == "naturalearth" and variant != "simplified":
             raise ValidationInputError(
@@ -319,6 +326,7 @@ class GeoBoundary:
             result = adapter.fetch(
                 candidate.name,
                 osm_ref=osm_ref or candidate.id,
+                admin_level=admin_level,
                 output_dir=destination,
             )
         elif source_id == "tianditu":

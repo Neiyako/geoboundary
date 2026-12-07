@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 
 import geopandas as gpd
@@ -162,3 +163,46 @@ def test_validate_string_indexed_parquet(tmp_path: Path):
     report = validate_dataset(path)
 
     assert "geometry.precision" in {check.check_id for check in report.checks}
+
+
+def test_precision_check_measures_features_beyond_first_sample():
+    from geoboundary.quality.geoqc_adapter import _precision_check
+
+    fine = Polygon([(0, 0), (0.01, 0), (0.01, 0.01), (0, 0.01), (0, 0)])
+    coarse = Polygon([(118, 32), (119, 32), (119, 33), (118, 33), (118, 32)])
+    geometries = [fine] * 5001
+    geometries[4000] = coarse
+    frame = gpd.GeoDataFrame(
+        {"name": ["x"] * 5001}, geometry=geometries, crs="EPSG:4326"
+    )
+
+    check = _precision_check(frame)
+
+    assert check.status.value == "warn"
+    assert "仅抽样" not in check.message
+
+
+def test_tianditu_curl_decodes_utf8(monkeypatch):
+    captured: dict[str, object] = {}
+    monkeypatch.setattr(
+        "geoboundary.sources.tianditu.shutil.which", lambda name: "/usr/bin/curl"
+    )
+
+    def fake_run(*args, **kwargs):
+        captured.update(kwargs)
+        return subprocess.CompletedProcess(
+            args=args,
+            returncode=0,
+            stdout='{"status": 200, "data": {"district": []}}',
+            stderr="",
+        )
+
+    monkeypatch.setattr("geoboundary.sources.tianditu.subprocess.run", fake_run)
+    source = TiandituSource(token="secret-token-123")
+    try:
+        payload = source._query_curl({"keyword": "x", "tk": "t"})
+    finally:
+        source.close()
+
+    assert captured["encoding"] == "utf-8"
+    assert payload["status"] == 200

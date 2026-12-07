@@ -6,6 +6,7 @@ from pathlib import Path
 
 import geopandas as gpd
 import pytest
+from shapely.geometry import box
 
 from geoboundary.errors import ChecksumError, ExportError, LicenseBlockedError, ValidationInputError
 from geoboundary.export import export_boundary
@@ -121,6 +122,19 @@ def test_export_missing_manifest(gb_sen_result, tmp_path):
     with pytest.raises(ExportError) as excinfo:
         export_boundary([orphan / "boundary.geojson"], tmp_path / "orphan.gpkg")
     assert excinfo.value.code == "missing_manifest"
+
+
+def test_export_rejects_file_outside_manifest(gb_sen_result, tmp_path):
+    dataset_dir = _dataset_dir(gb_sen_result)
+    evil = dataset_dir / "evil.geojson"
+    gpd.GeoDataFrame(
+        {"name": ["evil"]},
+        geometry=[box(0, 0, 0.1, 0.1)],
+        crs="EPSG:4326",
+    ).to_file(evil, driver="GeoJSON")
+    with pytest.raises(ExportError) as excinfo:
+        export_boundary([evil], tmp_path / "evil.gpkg")
+    assert excinfo.value.code == "dataset_not_in_manifest"
 
 
 def test_export_tampered_dataset(gb_sen_result, tmp_path):
