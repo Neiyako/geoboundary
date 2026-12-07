@@ -1,7 +1,14 @@
 # GeoBoundary
 
-面向 agent 的边界数据组合层：解析区域、获取边界、验证质量，并让每个结果都带来源、许可与
-校验证据。不重建 GIS 引擎、数据 catalog 或绘图平台。
+**面向 AI agent 的行政边界数据组合层**：解析区域、获取边界、验证精度与质量、执行许可门禁，
+并让每个结果都带来源、许可与校验证据。提供 Python SDK、CLI 与 MCP server，输出 GeoJSON、
+GeoPackage 或 GeoParquet；不重建 GIS 引擎、数据 catalog 或绘图平台。
+
+GeoBoundary is a Python library, CLI, and MCP server for administrative boundary data.
+It resolves regions, fetches boundaries from geoBoundaries, Natural Earth, Overture Maps,
+OpenStreetMap, CGAZ, and Tianditu, validates precision and coverage, enforces per-dataset
+license gates, and exports GeoJSON, GeoPackage, or GeoParquet with provenance and quality
+evidence. It is not a GIS engine, data catalog, or mapping platform.
 
 [![CI](https://github.com/Neiyako/geoboundary/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Neiyako/geoboundary/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -39,6 +46,19 @@
 | 许可门禁 | 逐条许可、义务并集、未知许可阻断、导出写 `*.license.json` |
 | 异步作业 | SQLite 持久化、进度、取消、重启恢复；终态不可降级 |
 | Agent 表面 | 6 个 MCP 工具、2 个资源、5 个 Skills、部署提示词与协议 |
+
+## 定位与相邻项目
+
+GeoBoundary 不是新的边界数据源，而是把多个来源组合成可审计结果的中间层。
+
+| 项目 | 它解决的问题 | 与 GeoBoundary 的关系 |
+|---|---|---|
+| geopandas / shapely | 几何读写与空间运算 | 本项目依赖它们做几何处理，不替代 |
+| geoBoundaries | 提供全球行政边界数据 | 作为数据源之一，逐条读取许可 |
+| Natural Earth | 提供全球底图与国界数据 | 作为数据源之一；中国国界不采用 |
+| OSM / Overture | 提供社区与商业边界数据 | 作为可选数据源（osmnx / wkls） |
+| QGIS | 桌面 GIS 编辑与分析 | 不做 GUI；导出结果可在 QGIS 中打开 |
+| 地理编码服务 | 地名转换为坐标 | 本项目解析行政区域，不做地址地理编码 |
 
 ## 安装
 
@@ -143,6 +163,53 @@ uv run geoboundary-mcp
 [agent-deployment.md](docs/agent-deployment.md)、[system-prompt.md](agents/system-prompt.md)、
 [agent-protocol.md](docs/agent-protocol.md)。
 
+## 常见问题
+
+### GeoBoundary 是什么？和直接下载 geoBoundaries 有什么区别？
+
+geoBoundaries 等上游提供数据文件；GeoBoundary 负责“选源 → 获取 → 校验 → 许可门禁 →
+导出”的完整链路，并把来源、SHA-256、许可义务、精度画像和质量结论写进结构化证据。它不生产
+新的边界数据，也不承诺上游数据正确。
+
+### 支持哪些数据源和行政级别？
+
+geoBoundaries、Natural Earth、Overture Maps（wkls）、OpenStreetMap（osmnx）、CGAZ 与
+天地图；行政级别覆盖 ADM0–ADM5，CGAZ 支持 ADM0–ADM2。区域解析还支持国家代码、名称与
+自然区域，歧义时返回候选而不是静默选择。
+
+### 能获取中国国界和省级边界吗？
+
+可以，但中国国界不使用 Natural Earth（其画法按麦克马洪线、缺失藏南）。应使用天地图、本地
+官方 SHP 或阿里云 DataV，并在公开前按《地图管理条例》送审、标注审图号。几何证据与实测数据
+见 [precision.md](docs/precision.md)。
+
+### 导出哪些格式？
+
+GeoPackage（`.gpkg`）、GeoParquet（`.parquet`）与 GeoJSON（`.geojson`）。GeoJSON 仅支持
+EPSG:4326；导出前必须通过许可门禁，并生成对应的 `*.license.json`。
+
+### 如何在 Claude Desktop、Cursor 等 MCP 客户端中使用？
+
+运行 `uv run geoboundary-mcp`，按上面的 JSON 配置注册即可。服务提供 6 个工具（解析、获取、
+作业状态、取消、校验、导出）和 2 个资源（数据源、自然区域）。
+
+### 许可如何处理？
+
+每个 dataset 逐条读取许可字段；未知或 `NA` 许可默认阻断导出，CGAZ 复合许可导出默认阻断，
+天地图导出前需人工复核服务条款。项目代码为 MIT，但 MIT 不改变上游数据的许可义务。
+
+### 数据会随 Python 包分发吗？需要联网吗？
+
+不会。wheel 与 sdist 不包含任何边界数据集；获取数据需要网络，已下载数据可用 lockfile 与
+指纹做离线校验和重放。
+
+### 项目发布到 PyPI 了吗？
+
+尚未发布；请从源码安装（`uv sync --locked --dev --extra quality`）。发布计划与变更见
+[CHANGELOG.md](CHANGELOG.md)。
+
+更多问题见 [docs/faq.md](docs/faq.md)。
+
 ## 数据源与许可
 
 | 来源 | 许可要点 | 义务 |
@@ -221,6 +288,22 @@ maps/                 # 制图脚本说明、样式示例与本地产物（数�
 docs/                 # 架构、验收、精度、部署、协议、研究记录
 tests/                # 单元、契约、离线集成、live 测试
 ```
+
+## 文档索引
+
+完整清单见 [docs/README.md](docs/README.md)；面向 AI 检索的机器可读摘要见
+[llms.txt](llms.txt)。
+
+| 文档 | 内容 |
+|---|---|
+| [快速开始](docs/quickstart.md) | 环境、MCP server、SDK 最小示例 |
+| [CLI](docs/cli.md) | 命令、参数与退出码 |
+| [Python API](docs/api.md) | 模型、SDK、数据源适配器 |
+| [MCP 接口](docs/mcp.md) | 6 个工具、2 个资源、错误信封 |
+| [数据源](docs/sources.md) | 各来源行为与许可映射 |
+| [精度与合规](docs/precision.md) | 5 km 阈值、中国国界实测证据 |
+| [常见问题](docs/faq.md) | 安装、许可、格式、离线与部署 |
+| [故障排查](docs/troubleshooting.md) | 常见错误与修复 |
 
 ## 开发
 

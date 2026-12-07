@@ -1,0 +1,38 @@
+# GeoBoundary
+
+> GeoBoundary is an agent-facing administrative boundary data composition layer: it resolves regions, fetches boundaries from multiple sources, validates geometry, coverage, precision, and licensing, and exports GeoJSON, GeoPackage, or GeoParquet with provenance and quality evidence. It ships as a Python 3.12+ library, CLI, and MCP server.
+
+Key facts:
+
+- Repository: https://github.com/Neiyako/geoboundary
+- Version: 0.6.0; not yet published to PyPI — install from source with `uv`.
+- License: MIT for code and documentation. Datasets keep their upstream licenses and are not redistributed.
+- Data sources: geoBoundaries, Natural Earth, Overture Maps (wkls), OpenStreetMap (osmnx), CGAZ, Tianditu.
+- Administrative levels: ADM0–ADM5; CGAZ supports ADM0–ADM2.
+- Export formats: GeoPackage (`.gpkg`), GeoParquet (`.parquet`), GeoJSON (`.geojson`; EPSG:4326 only).
+- MCP surface: 6 tools and 2 resources; works with Claude Desktop, Cursor, and other MCP clients.
+- China boundary compliance: Natural Earth is not used for China's national boundary; use Tianditu, official SHP, or Aliyun DataV, and complete map review before publication.
+- Platforms: Windows, macOS, Linux; CI covers Python 3.12 and 3.13.
+
+## Docs
+
+- [README](https://github.com/Neiyako/geoboundary/blob/main/README.md): overview, capabilities, install, quickstart, FAQ
+- [Quickstart](https://github.com/Neiyako/geoboundary/blob/main/docs/quickstart.md): environment, MCP server, SDK
+- [CLI](https://github.com/Neiyako/geoboundary/blob/main/docs/cli.md): commands, arguments, exit codes
+- [Python API](https://github.com/Neiyako/geoboundary/blob/main/docs/api.md): models, SDK, adapters, jobs, export
+- [MCP interface](https://github.com/Neiyako/geoboundary/blob/main/docs/mcp.md): tools, resources, error envelope
+- [Data sources](https://github.com/Neiyako/geoboundary/blob/main/docs/sources.md): source behavior and license mapping
+- [Precision and compliance](https://github.com/Neiyako/geoboundary/blob/main/docs/precision.md): 5 km threshold and China boundary evidence
+- [Reproducibility](https://github.com/Neiyako/geoboundary/blob/main/docs/reproducibility.md): manifest, lockfile, fingerprints, offline replay
+- [FAQ](https://github.com/Neiyako/geoboundary/blob/main/docs/faq.md): installation, licensing, formats, offline use, deployment
+- [Troubleshooting](https://github.com/Neiyako/geoboundary/blob/main/docs/troubleshooting.md): common errors and fixes
+- [Agent deployment](https://github.com/Neiyako/geoboundary/blob/main/docs/agent-deployment.md): client configuration and system prompt
+- [Agent protocol](https://github.com/Neiyako/geoboundary/blob/main/docs/agent-protocol.md): runtime protocol and failure handling
+
+## Optional
+
+- [Changelog](https://github.com/Neiyako/geoboundary/blob/main/CHANGELOG.md)
+- [Contributing](https://github.com/Neiyako/geoboundary/blob/main/CONTRIBUTING.md)
+- [Security policy](https://github.com/Neiyako/geoboundary/blob/main/SECURITY.md)
+- [Third-party notices](https://github.com/Neiyako/geoboundary/blob/main/THIRD_PARTY_NOTICES.md)
+- [Citation metadata](https://github.com/Neiyako/geoboundary/blob/main/CITATION.cff)

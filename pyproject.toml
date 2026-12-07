@@ -5,27 +5,43 @@ build-backend = "hatchling.build"
 [project]
 name = "geoboundary"
 version = "0.6.0"
-description = "Agent-facing boundary data composition layer with provenance, license evidence, and quality reports."
+description = "Python library, CLI, and MCP server for administrative boundary data: resolve regions, fetch from geoBoundaries, Natural Earth, and OSM, validate precision and licensing, and export GeoJSON, GeoPackage, or GeoParquet with provenance."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.12"
 keywords = [
-    "agent",
-    "boundary",
-    "geoboundaries",
+    "administrative-boundaries",
+    "boundary-data",
+    "country-boundaries",
+    "geojson",
+    "geopackage",
+    "geoparquet",
+    "geospatial",
     "gis",
     "mcp",
+    "model-context-protocol",
+    "agent",
+    "llm",
+    "geoboundaries",
     "natural-earth",
-    "geospatial",
+    "openstreetmap",
+    "osm",
+    "data-provenance",
+    "license-compliance",
+    "python",
 ]
 classifiers = [
     "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
     "Intended Audience :: Science/Research",
     "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering",
     "Topic :: Scientific/Engineering :: GIS",
+    "Topic :: Scientific/Engineering :: Information Analysis",
 ]
 dependencies = [
     "pydantic>=2.7,<3",
@@ -58,6 +74,7 @@ Repository = "https://github.com/Neiyako/geoboundary"
 Issues = "https://github.com/Neiyako/geoboundary/issues"
 Changelog = "https://github.com/Neiyako/geoboundary/blob/main/CHANGELOG.md"
 Documentation = "https://github.com/Neiyako/geoboundary/tree/main/docs"
+FAQ = "https://github.com/Neiyako/geoboundary/blob/main/docs/faq.md"
 
 [dependency-groups]
 dev = [
@@ -84,6 +101,8 @@ include = [
     "/schemas",
     "/skills",
     "/README.md",
+    "/llms.txt",
+    "/CITATION.cff",
     "/LICENSE",
     "/CHANGELOG.md",
     "/THIRD_PARTY_NOTICES.md",

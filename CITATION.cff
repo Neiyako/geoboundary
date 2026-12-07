@@ -12,9 +12,16 @@ version: 0.6.0
 date-released: 2026-12-05
 keywords:
   - geospatial
-  - boundary
+  - administrative-boundaries
+  - boundary-data
   - gis
+  - geojson
+  - geopackage
   - mcp
+  - model-context-protocol
   - agent
   - natural-earth
   - geoboundaries
+  - openstreetmap
+  - data-provenance
+  - license-compliance
