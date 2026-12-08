@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import os
+import re
 import shutil
 import stat
 import tempfile
@@ -37,6 +38,61 @@ DEFAULT_HTTP_TIMEOUT = 60.0
 MAX_RETRY_DELAY = 30.0
 _CHUNK_SIZE = 256 * 1024
 
+_SECRET_QUERY_RE = re.compile(
+    r"(?i)([?&](?:tk|token|access_token|api[_-]?key|apikey|key)=)[^&\s\"']+"
+)
+_SECRET_HEADER_RE = re.compile(
+    r"(?i)(authorization\s*[:=]\s*(?:bearer|basic)\s+)[^\s,;\"']+"
+)
+_SECRET_USERINFO_RE = re.compile(r"(?i)(https?://)[^/@\s]+@")
+_SECRET_ENV_VARS = ("TIANDITU_TOKEN",)
+
+
+def safe_child_path(directory: Path, name: str) -> Path | None:
+    """把 manifest 中的相对路径解析到目录内；绝对路径、`..` 或越界返回 None。"""
+    candidate = Path(name)
+    if candidate.is_absolute() or ".." in candidate.parts:
+        return None
+    try:
+        root = Path(directory).resolve()
+        target = (root / candidate).resolve()
+    except OSError:
+        return None
+    return target if target.is_relative_to(root) else None
+
+
+def transfer_callback(
+    progress: Callable[[float, str], None] | None = None,
+    is_cancelled: Callable[[], bool] | None = None,
+) -> Callable[[int, int | None], None] | None:
+    """构造下载回调：上报进度，并在协作式取消时中止传输。"""
+    if progress is None and is_cancelled is None:
+        return None
+
+    def on_bytes(done: int, total: int | None) -> None:
+        if is_cancelled is not None and is_cancelled():
+            raise SourceError(
+                "任务已取消",
+                code="cancelled",
+                recoverable=True,
+            )
+        if progress is not None and total:
+            progress(min(done / total, 1.0), "downloading")
+
+    return on_bytes
+
+
+def redact_secrets(text: str) -> str:
+    """移除文本中的凭据头、URL userinfo、查询参数与环境变量 token。"""
+    redacted = _SECRET_HEADER_RE.sub(r"\1***", text)
+    redacted = _SECRET_USERINFO_RE.sub(r"\1***@", redacted)
+    redacted = _SECRET_QUERY_RE.sub(r"\1***", redacted)
+    for name in _SECRET_ENV_VARS:
+        value = os.environ.get(name, "").strip()
+        if len(value) >= 4:
+            redacted = redacted.replace(value, "***")
+    return redacted
+
 
 @dataclass(frozen=True)
 class DownloadResult:
@@ -63,6 +119,37 @@ def _require_https(url: str) -> None:
             f"仅允许 HTTPS 下载，收到 {parsed.scheme or '空'} URL：{url}",
             code="insecure_url",
         )
+
+
+_MAX_REDIRECTS = 5
+
+
+def _open_stream(
+    client: httpx.Client, url: str, *, timeout: float
+) -> httpx.Response:
+    """手动跟随重定向并逐跳校验 HTTPS，避免明文跳转被 httpx 静默发出。"""
+    current = url
+    for _ in range(_MAX_REDIRECTS + 1):
+        _require_https(current)
+        request = client.build_request("GET", current, timeout=timeout)
+        response = client.send(request, stream=True, follow_redirects=False)
+        if response.is_redirect:
+            location = response.headers.get("Location")
+            response.close()
+            if not location:
+                raise SourceError(
+                    f"重定向缺少 Location：{current}",
+                    code="http_error",
+                    recoverable=True,
+                )
+            current = str(response.url.join(location))
+            continue
+        return response
+    raise SourceError(
+        f"重定向次数超过 {_MAX_REDIRECTS}：{url}",
+        code="http_error",
+        recoverable=True,
+    )
 
 
 def _retry_delay(attempt: int, retry_after: str | None, backoff: float) -> float:
@@ -116,7 +203,9 @@ def download(
             content_type = None
             declared_total = None
             try:
-                with client.stream("GET", url, follow_redirects=True, timeout=timeout) as response:
+                with contextlib.closing(
+                    _open_stream(client, url, timeout=timeout)
+                ) as response:
                     _require_https(str(response.url))
                     status = response.status_code
                     if status == 429 or status >= 500:

@@ -39,9 +39,29 @@ jobs:
         run: uv run python scripts/check_schemas.py
       - name: Skill references
         run: uv run python scripts/check_skills.py
+      - name: MCP tool surface and annotations
+        run: uv run python scripts/check_mcp_surface.py
+      - name: Credential leak scan
+        run: uv run python scripts/check_secrets.py
       - name: Dependency license audit
         run: uv run python scripts/license_audit.py
       - name: Build wheel and sdist
         run: uv build
       - name: Verify artifacts exclude datasets and tests
         run: uv run python scripts/check_artifacts.py dist
+
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+          enable-cache: true
+      - name: Sync with all optional sources
+        run: uv sync --locked --dev --extra quality --extra overture --extra osm
+      - name: Dependency license audit (strict)
+        run: uv run python scripts/license_audit.py --strict
+      - name: Dependency vulnerability audit
+        run: uv run --with pip-audit pip-audit --skip-editable

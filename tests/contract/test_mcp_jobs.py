@@ -232,3 +232,51 @@ async def test_background_fetch_for_regular_source(jobs_runtime, geob_sen_source
     assert job["status"] == "succeeded", job
     assert job["result"]["boundary"]["source_id"] == "naturalearth"
     assert job["result"]["boundary"]["feature_count"] == 14
+
+
+class _BlockingGeoSource:
+    def fetch(
+        self,
+        iso3,
+        adm,
+        *,
+        variant="simplified",
+        output_dir=None,
+        progress=None,
+        is_cancelled=None,
+        **kwargs,
+    ):
+        if progress is not None:
+            progress(0.25, "half")
+        for _ in range(1000):
+            if is_cancelled is not None and is_cancelled():
+                raise SourceError("cancelled by test", code="cancelled")
+            time.sleep(0.005)
+        raise SourceError("cancel never arrived", code="test_timeout")
+
+
+@pytest.mark.asyncio
+async def test_cancel_non_cgaz_background_fetch(jobs_runtime):
+    store, runner = jobs_runtime
+    server = build_server(source=_BlockingGeoSource(), runner=runner)
+    async with Client(server) as client:
+        accepted = await client.call_tool(
+            "fetch_boundary",
+            {"region_ref": "SEN:ADM1", "background": True},
+        )
+        job_id = json.loads(accepted.content[0].text)["job_id"]
+        deadline = time.monotonic() + 2.0
+        progress = 0.0
+        while time.monotonic() < deadline and progress == 0.0:
+            status = await client.call_tool("get_job_status", {"job_id": job_id})
+            progress = json.loads(status.content[0].text)["job"]["progress"]
+            await asyncio.sleep(0.01)
+        assert progress >= 0.25
+        cancelled = await client.call_tool("cancel_job", {"job_id": job_id})
+        assert json.loads(cancelled.content[0].text)["job"]["status"] in {
+            "running",
+            "cancelled",
+        }
+        job = await _wait_job(client, job_id)
+    assert job["status"] == "cancelled"
+    assert store.get(job_id).status.value == "cancelled"

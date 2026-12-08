@@ -19,6 +19,7 @@ from shapely.ops import unary_union
 
 from .errors import ComparisonError
 from .models import ComparisonReport, UnitMatch, UnitRef, Verdict, utc_now
+from .security import safe_child_path
 
 DEFAULT_COMPARISON_CRS = "EPSG:6933"
 DEFAULT_MIN_IOU = 0.9
@@ -393,7 +394,9 @@ def _resolve_dataset(
                     continue
                 if layer is not None and item.get("name") != layer:
                     continue
-                candidates.append(path / item["path"])
+                child = safe_child_path(path, item["path"])
+                if child is not None:
+                    candidates.append(child)
         candidates.extend(sorted(path.glob("*.geojson")))
         candidates.extend(sorted(path.glob("*.gpkg")))
         candidates.extend(sorted(path.glob("*.parquet")))

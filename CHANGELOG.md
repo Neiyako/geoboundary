@@ -9,12 +9,28 @@
 
 ### Added
 
+- MCP trust surface：六个工具全部显式声明 `readOnlyHint`、`destructiveHint`、
+  `idempotentHint`、`openWorldHint`（严格布尔），并随 `tools/list` 以 camelCase 暴露；
+  新增 `scripts/check_mcp_surface.py` 与 MCP 契约/stdio 启动/重复调用/取消终态测试。
+- MCP 错误语义：结构化 `status="error"` 信封同时设置 `isError=true`，agent 不会把失败
+  当成功结果。
+- 后台作业：geoBoundaries / Natural Earth 下载接入协作式取消与进度；同一 dataset 的
+  并发获取串行化，避免 manifest/lockfile 交叉写入。
+- CI：新增凭据泄露扫描 `scripts/check_secrets.py`、`pip-audit` 依赖漏洞审计与
+  全 extras 的严格许可审计（`audit` job）。
 - 制图审图号：支持 `review_numbers.<region>`、`layout.<region>.review_number`、
   顶层 `review_number` 与 CLI `--review-number`；江苏、青藏高原、山东生效，德国不适用；
   未提供时不显示，`elements.review_number=false` 可关闭。
 
 ### Fixed
 
+- 天地图：错误信息与 curl stderr 不再回显 `TIANDITU_TOKEN`；HTTP 查询显式设置超时；
+  远端 `gb` 代码与 dataset 路径做格式/越界校验，拒绝路径逃逸。
+- 作业：`get_job_status` 改用 SQLite `mode=ro` 只读连接，不创建数据库、不执行恢复；
+  `cancel_job` 在作业库不存在时返回 `not_found`。
+- 安全：下载重定向逐跳校验 HTTPS；缓存元数据校验 SHA-256 格式；manifest 图层/checksum
+  路径限制在 dataset 目录内；导出拒绝符号链接输出与未授权 sidecar 覆盖；许可证据不完整
+  或与名称映射冲突时按未知处理并阻断。
 - 发布工作流：`uv build` 会在 `dist/` 写入 `.gitignore`，原 `files: dist/*` 会把它作为
   `default.gitignore` 资产上传；改为只上传 `*.whl` 与 `*.tar.gz`，并删除 v0.6.0 的误传资产。
 

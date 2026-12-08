@@ -3,25 +3,35 @@
 from __future__ import annotations
 
 import json
+import threading
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 from mcp.server.mcpserver import MCPServer
+from mcp.types import CallToolResult, TextContent, ToolAnnotations
+from pydantic import Field
 
 from . import __version__
 from .assess import assess_dataset
-from .errors import GeoBoundaryError, ValidationInputError
+from .errors import (
+    GeoBoundaryError,
+    NotFoundError,
+    SourceError,
+    ValidationInputError,
+)
 from .export import export_boundary as _export_boundary
 from .jobs import (
     JobResult,
     JobRunner,
     JobStore,
     default_jobs_path,
+    read_job,
 )
 from .models import NaturalRegionRegistry, SourceRegistry
 from .natural_regions import load_natural_regions
 from .registry import find_source, load_registry
 from .resolve import resolve_region as _resolve_region
+from .security import redact_secrets
 from .sources.cgaz import CgazSource, normalize_cgaz_adm
 from .sources.geoboundaries import (
     GeoBoundariesSource,
@@ -66,14 +76,19 @@ def build_server(
     job_state: dict[str, Any] = {
         "store": runner.store if runner is not None else jobs,
         "runner": runner,
+        "self_created": False,
+        "recovered": False,
     }
 
-    def job_store() -> JobStore:
+    def job_store(*, recover: bool = True) -> JobStore:
         store = job_state.get("store")
         if store is None:
             store = JobStore(default_jobs_path())
-            store.recover_interrupted()
             job_state["store"] = store
+            job_state["self_created"] = True
+        if recover and job_state["self_created"] and not job_state["recovered"]:
+            store.recover_interrupted()
+            job_state["recovered"] = True
         return store
 
     def job_runner() -> JobRunner:
@@ -176,11 +191,39 @@ def build_server(
             )
         return parameters
 
-    def run_fetch(
+    fetch_locks: dict[tuple[str, ...], threading.Lock] = {}
+    fetch_locks_guard = threading.Lock()
+
+    def fetch_lock(parameters: dict[str, Any]) -> threading.Lock:
+        key = tuple(
+            str(parameters.get(name))
+            for name in (
+                "source_id",
+                "region_ref",
+                "level",
+                "variant",
+                "scale",
+                "bbox",
+                "output_dir",
+                "osm_ref",
+                "admin_level",
+                "adm",
+            )
+        )
+        with fetch_locks_guard:
+            return fetch_locks.setdefault(key, threading.Lock())
+
+    def run_fetch_unlocked(
         parameters: dict[str, Any],
         progress: Any = None,
         is_cancelled: Any = None,
     ) -> dict[str, Any]:
+        if is_cancelled is not None and is_cancelled():
+            raise SourceError(
+                "任务已取消",
+                code="cancelled",
+                recoverable=True,
+            )
         source_id = str(parameters["source_id"])
         adapter = adapter_for(source_id)
         destination = (
@@ -223,6 +266,8 @@ def build_server(
                     scale=str(parameters.get("scale") or "10m"),
                     bbox=parameters.get("bbox"),
                     output_dir=destination,
+                    progress=progress,
+                    is_cancelled=is_cancelled,
                 )
             else:
                 result = adapter.fetch(
@@ -230,8 +275,19 @@ def build_server(
                     adm,
                     variant=str(parameters.get("variant") or "simplified"),
                     output_dir=destination,
+                    progress=progress,
+                    is_cancelled=is_cancelled,
                 )
         return result.model_dump(mode="json")
+
+    def run_fetch(
+        parameters: dict[str, Any],
+        progress: Any = None,
+        is_cancelled: Any = None,
+    ) -> dict[str, Any]:
+        # 同一 dataset 的并发获取串行化，避免 manifest 与 lockfile 交叉写入。
+        with fetch_lock(parameters):
+            return run_fetch_unlocked(parameters, progress, is_cancelled)
 
     server = MCPServer(
         name="geoboundary",
@@ -245,22 +301,34 @@ def build_server(
         ),
     )
 
-    @server.tool()
+    @server.tool(
+        annotations=ToolAnnotations(
+            read_only_hint=False,
+            destructive_hint=False,
+            idempotent_hint=True,
+            open_world_hint=True,
+        )
+    )
     def resolve_region(
         query: str,
         level_hint: str | None = None,
         country_hint: str | None = None,
         include_wkls: bool = True,
         include_osm: bool = False,
-    ) -> dict[str, Any]:
-        """解析国家/省/市/自然区域；歧义时返回候选，不静默选择。"""
+    ) -> Any:
+        """解析国家/省/市/自然区域，歧义时返回候选而不是静默选择。
+
+        查询 geoBoundaries catalog 以及可选的 Overture/OSM；首次调用可能下载并写入
+        内容寻址缓存，但不会修改用户数据。重复调用收敛到相同候选。
+        """
         catalog_warning: str | None = None
         try:
             catalog = adapter_for("geoboundaries").catalog()
-        except GeoBoundaryError as exc:
+        except Exception as exc:
             catalog = None
             catalog_warning = (
-                f"geoBoundaries catalog 不可用，已跳过该来源：{exc.message}"
+                "geoBoundaries catalog 不可用，已跳过该来源："
+                f"{redact_secrets(str(exc))}"
             )
         try:
             result = _resolve_region(
@@ -275,29 +343,41 @@ def build_server(
                 include_osm=include_osm,
             )
         except GeoBoundaryError as exc:
-            return _error_payload(exc)
+            return _error_result(_error_payload(exc))
         except Exception as exc:
-            return _internal_error_payload(exc)
+            return _error_result(_internal_error_payload(exc))
         if catalog_warning:
             result = result.model_copy(
                 update={"warnings": [catalog_warning, *result.warnings]}
             )
         return result.model_dump(mode="json")
 
-    @server.tool()
+    @server.tool(
+        annotations=ToolAnnotations(
+            read_only_hint=False,
+            destructive_hint=False,
+            idempotent_hint=False,
+            open_world_hint=True,
+        )
+    )
     def fetch_boundary(
         region_ref: str,
         level: str = "ADM1",
         variant: str = "simplified",
         source: str = "geoboundaries",
         scale: str = "10m",
-        bbox: list[float] | None = None,
+        bbox: Annotated[list[float], Field(min_length=4, max_length=4)] | None = None,
         output_dir: str | None = None,
         osm_ref: str | None = None,
         admin_level: str | None = None,
         background: bool = False,
-    ) -> dict[str, Any]:
-        """按来源获取边界；CGAZ 或 background=true 时返回 job_id，用 get_job_status 轮询。"""
+    ) -> Any:
+        """按来源获取边界并写入 dataset 目录（boundary/manifest/lockfile）。
+
+        CGAZ 或 background=true 时提交后台作业并返回 job_id，用 get_job_status 轮询、
+        cancel_job 取消。重复调用会创建新的后台作业，或刷新同内容 dataset 的派生文件，
+        因此不是幂等操作；不会删除已有用户数据。
+        """
         try:
             parameters = fetch_parameters(
                 region_ref,
@@ -324,54 +404,96 @@ def build_server(
                 }
             result = run_fetch(parameters)
         except GeoBoundaryError as exc:
-            return _error_payload(exc)
+            return _error_result(_error_payload(exc))
         except Exception as exc:  # 未映射异常也必须返回结构化错误
-            return _internal_error_payload(exc)
+            return _error_result(_internal_error_payload(exc))
         return {"status": "ok", **result}
 
-    @server.tool()
-    def get_job_status(job_id: str) -> dict[str, Any]:
-        """查询后台获取作业的状态、进度、结果或结构化错误。"""
+    @server.tool(
+        annotations=ToolAnnotations(
+            read_only_hint=True,
+            destructive_hint=False,
+            idempotent_hint=True,
+            open_world_hint=False,
+        )
+    )
+    def get_job_status(job_id: str) -> Any:
+        """只读查询后台获取作业的状态、进度、结果或结构化错误。
+
+        不修改作业；作业库不存在时直接返回 not_found，不创建空数据库。
+        """
         try:
-            record = job_store().get(job_id)
+            store = job_state.get("store")
+            record = (
+                store.get(job_id)
+                if store is not None
+                else read_job(default_jobs_path(), job_id)
+            )
         except GeoBoundaryError as exc:
-            return _error_payload(exc)
+            return _error_result(_error_payload(exc))
         except Exception as exc:
-            return _internal_error_payload(exc)
+            return _error_result(_internal_error_payload(exc))
         job = JobResult.from_record(record)
         return {"status": "ok", "job": job.model_dump(mode="json")}
 
-    @server.tool()
-    def cancel_job(job_id: str) -> dict[str, Any]:
-        """请求取消后台作业；已结束的作业保持终态，不会被降级。"""
+    @server.tool(
+        annotations=ToolAnnotations(
+            read_only_hint=False,
+            destructive_hint=True,
+            idempotent_hint=True,
+            open_world_hint=False,
+        )
+    )
+    def cancel_job(job_id: str) -> Any:
+        """请求取消后台作业；可能中止进行中的获取并放弃未完成工作。
+
+        已结束的作业保持终态，不会被降级；重复取消不产生额外效果。
+        """
         try:
             active = job_state.get("runner")
+            if (
+                active is None
+                and job_state.get("store") is None
+                and not default_jobs_path().is_file()
+            ):
+                raise NotFoundError(f"job {job_id!r} does not exist")
             record = (
                 active.cancel(job_id)
                 if active is not None
                 else job_store().cancel(job_id)
             )
         except GeoBoundaryError as exc:
-            return _error_payload(exc)
+            return _error_result(_error_payload(exc))
         except Exception as exc:
-            return _internal_error_payload(exc)
+            return _error_result(_internal_error_payload(exc))
         job = JobResult.from_record(record)
         return {"status": "ok", "job": job.model_dump(mode="json")}
 
-    @server.tool()
+    @server.tool(
+        annotations=ToolAnnotations(
+            read_only_hint=True,
+            destructive_hint=False,
+            idempotent_hint=True,
+            open_world_hint=False,
+        )
+    )
     def validate_boundary(
         dataset_path: str,
         profile: str | None = None,
         reference_path: str | None = None,
         expected_units: list[str] | None = None,
-        expected_count: int | None = None,
+        expected_count: Annotated[int, Field(ge=1)] | None = None,
         replay: bool | None = None,
         name_column: str | None = None,
         id_column: str | None = None,
         target_crs: str = "EPSG:6933",
-        min_iou: float = 0.9,
-    ) -> dict[str, Any]:
-        """质量报告；可选覆盖完整性、跨源逐单元对比与离线重放。"""
+        min_iou: Annotated[float, Field(ge=0.0, le=1.0)] = 0.9,
+    ) -> Any:
+        """质量报告；可选覆盖完整性、跨源逐单元对比与离线重放。
+
+        只读取本地 dataset/reference/lockfile，不写入或修改输入数据；重复调用返回
+        相同结论（generated_at 除外）。
+        """
         try:
             report = assess_dataset(
                 dataset_path,
@@ -386,12 +508,19 @@ def build_server(
                 min_iou=min_iou,
             )
         except GeoBoundaryError as exc:
-            return _error_payload(exc)
+            return _error_result(_error_payload(exc))
         except Exception as exc:
-            return _internal_error_payload(exc)
+            return _error_result(_internal_error_payload(exc))
         return {"status": "ok", "report": report.model_dump(mode="json")}
 
-    @server.tool()
+    @server.tool(
+        annotations=ToolAnnotations(
+            read_only_hint=False,
+            destructive_hint=True,
+            idempotent_hint=False,
+            open_world_hint=False,
+        )
+    )
     def export_boundary(
         output_path: str,
         dataset_path: str | None = None,
@@ -401,8 +530,12 @@ def build_server(
         target_crs: str | None = None,
         confirm_unknown_license: bool = False,
         overwrite: bool = False,
-    ) -> dict[str, Any]:
-        """导出 GPKG/GeoParquet/GeoJSON；许可未知或被禁止时阻断，除非显式确认。"""
+    ) -> Any:
+        """导出 GPKG/GeoParquet/GeoJSON，并写 `<output>.license.json`。
+
+        许可未知或被禁止时阻断，除非显式确认；overwrite=true 会替换已有输出文件。
+        重复调用在 overwrite=false 时返回 output_exists，因此不是幂等操作。
+        """
         try:
             paths: list[str] = list(dataset_paths or [])
             if dataset_path:
@@ -417,9 +550,9 @@ def build_server(
                 overwrite=overwrite,
             )
         except GeoBoundaryError as exc:
-            return _error_payload(exc)
+            return _error_result(_error_payload(exc))
         except Exception as exc:
-            return _internal_error_payload(exc)
+            return _error_result(_internal_error_payload(exc))
         return {"status": "ok", **result.model_dump(mode="json")}
 
     @server.resource(
@@ -474,7 +607,12 @@ def _parse_region_ref(region_ref: str, level: str) -> tuple[str, str]:
 
 
 def _error_payload(exc: GeoBoundaryError) -> dict[str, Any]:
-    return {"status": "error", "error": exc.to_dict()}
+    payload = exc.to_dict()
+    payload["message"] = redact_secrets(str(payload.get("message", "")))
+    suggestions = payload.get("suggestions")
+    if isinstance(suggestions, list):
+        payload["suggestions"] = [redact_secrets(str(item)) for item in suggestions]
+    return {"status": "error", "error": payload}
 
 
 def _internal_error_payload(exc: Exception) -> dict[str, Any]:
@@ -482,7 +620,7 @@ def _internal_error_payload(exc: Exception) -> dict[str, Any]:
         "status": "error",
         "error": {
             "code": "internal_error",
-            "message": f"{type(exc).__name__}: {exc}",
+            "message": redact_secrets(f"{type(exc).__name__}: {exc}"),
             "recoverable": False,
             "suggestions": [
                 "这是未映射的内部错误，不代表数据或质量结论；不要据此继续推断",
@@ -492,7 +630,33 @@ def _internal_error_payload(exc: Exception) -> dict[str, Any]:
     }
 
 
+def _error_result(payload: dict[str, Any]) -> CallToolResult:
+    """结构化错误同时置 isError=true，避免 agent 把失败当成功结果。"""
+    return CallToolResult(
+        content=[
+            TextContent(
+                type="text",
+                text=json.dumps(payload, ensure_ascii=False, indent=2),
+            )
+        ],
+        is_error=True,
+    )
+
+
+def _recover_default_jobs() -> None:
+    """启动时恢复遗留 running 作业；作业库不存在时不创建。"""
+    path = default_jobs_path()
+    if not path.is_file():
+        return
+    store = JobStore(path)
+    try:
+        store.recover_interrupted()
+    finally:
+        store.close()
+
+
 def main() -> None:
+    _recover_default_jobs()
     build_server().run(transport="stdio")
 
 

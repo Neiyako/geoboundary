@@ -241,3 +241,68 @@ def test_export_mixed_cc_by_and_odbl(
     assert any("ODbL" in warning for warning in result.license_summary.warnings)
     assert any("2 种不同许可" in warning for warning in result.license_summary.warnings)
     assert len(gpd.list_layers(output)) == 2
+
+
+def test_export_refuses_symlinked_license_sidecar(gb_sen_result, tmp_path):
+    output = tmp_path / "out.gpkg"
+    victim = tmp_path / "victim.txt"
+    victim.write_text("keep", encoding="utf-8")
+    sidecar = Path(f"{output}.license.json")
+    try:
+        sidecar.symlink_to(victim)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlink not supported on this platform")
+
+    with pytest.raises(ExportError) as excinfo:
+        export_boundary([_dataset_dir(gb_sen_result)], output)
+    assert excinfo.value.code == "invalid_output"
+    assert victim.read_text(encoding="utf-8") == "keep"
+    assert not output.exists()
+
+
+def test_export_sidecar_conflict_blocks_before_writing_output(gb_sen_result, tmp_path):
+    output = tmp_path / "out.gpkg"
+    sidecar = Path(f"{output}.license.json")
+    sidecar.write_text("{}", encoding="utf-8")
+
+    with pytest.raises(ExportError) as excinfo:
+        export_boundary([_dataset_dir(gb_sen_result)], output)
+    assert excinfo.value.code == "output_exists"
+    assert not output.exists()
+
+    result = export_boundary([_dataset_dir(gb_sen_result)], output, overwrite=True)
+    assert result.verified is True
+    assert output.is_file()
+
+
+def test_export_rejects_manifest_layer_path_escape(gb_sen_result, tmp_path):
+    dataset_dir = _dataset_dir(gb_sen_result)
+    outside = tmp_path / "outside.geojson"
+    shutil.copy2(gb_sen_result.dataset_path, outside)
+    manifest_path = dataset_dir / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["layers"][0]["path"] = "../../outside.geojson"
+    manifest_path.write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+
+    with pytest.raises(ExportError) as excinfo:
+        export_boundary([dataset_dir], tmp_path / "out.gpkg")
+    assert excinfo.value.code == "manifest_invalid"
+
+
+def test_export_rejects_layer_with_multiple_datasets(gb_sen_result, tmp_path):
+    dataset_dir = _dataset_dir(gb_sen_result)
+    with pytest.raises(ValidationInputError) as excinfo:
+        export_boundary([dataset_dir, dataset_dir], tmp_path / "multi.gpkg", layer="one")
+    assert excinfo.value.code == "invalid_input"
+
+
+def test_export_rejects_invalid_target_crs(gb_sen_result, tmp_path):
+    with pytest.raises(ValidationInputError) as excinfo:
+        export_boundary(
+            [_dataset_dir(gb_sen_result)],
+            tmp_path / "bad-crs.gpkg",
+            target_crs="definitely-not-a-crs",
+        )
+    assert excinfo.value.code == "invalid_input"

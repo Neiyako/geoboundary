@@ -7,7 +7,7 @@ import json
 import math
 import platform
 import shutil
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -36,6 +36,7 @@ from ..models import (
     utc_now,
 )
 from ..precision import profile_geometry
+from ..security import transfer_callback
 
 CATALOG_URL = "https://www.geoboundaries.org/api/catalog/current/boundaries"
 METADATA_URL = "https://www.geoboundaries.org/api/current/gbOpen/{iso3}/{adm}/"
@@ -226,7 +227,15 @@ class GeoBoundariesSource:
 
     def catalog(self, *, refresh: bool = False) -> Catalog:
         entry = self.cache.get(CATALOG_URL, client=self.client, refresh=refresh)
-        payload = json.loads(entry.path.read_text(encoding="utf-8"))
+        try:
+            payload = json.loads(entry.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise SourceError(
+                "缓存的 geoBoundaries catalog 无法解析；可删除缓存后重试",
+                code="catalog_invalid",
+                recoverable=True,
+                suggestions=["删除 ~/.geoboundary/cache 后重试"],
+            ) from exc
         return parse_catalog(payload)
 
     def metadata(self, iso3: str, adm: str) -> tuple[dict[str, Any], str]:
@@ -276,6 +285,8 @@ class GeoBoundariesSource:
         output_dir: Path | None = None,
         refresh_catalog: bool = False,
         max_bytes: int = 200 * 1024 * 1024,
+        progress: Callable[[float, str], None] | None = None,
+        is_cancelled: Callable[[], bool] | None = None,
     ) -> FetchResult:
         iso3 = normalize_iso3(iso3)
         adm = normalize_adm(adm)
@@ -317,6 +328,7 @@ class GeoBoundariesSource:
             download_url,
             client=self.client,
             max_bytes=max_bytes,
+            on_bytes=transfer_callback(progress, is_cancelled),
         )
         payload = json.loads(cached.path.read_text(encoding="utf-8"))
         features = payload.get("features") if isinstance(payload, dict) else None

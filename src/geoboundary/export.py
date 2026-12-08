@@ -25,6 +25,7 @@ from .models import (
     LicenseEvidence,
     utc_now,
 )
+from .security import safe_child_path
 
 FORMAT_ALIASES = {
     "gpkg": "gpkg",
@@ -59,20 +60,46 @@ def export_boundary(
             f"不支持的导出格式 {output_format!r}",
             suggestions=[f"可选：{', '.join(sorted(set(FORMAT_ALIASES)))}"],
         )
-    if layer and len(paths) > 1 and fmt != "gpkg":
+    if layer and len(paths) > 1:
         raise ValidationInputError(
-            "layer 参数仅用于多数据集 GeoPackage；当前格式会合并图层",
+            "layer 参数仅用于单个数据集；多数据集请让每个 dataset 生成独立图层",
+            suggestions=[
+                "去掉 layer，使用 dataset_id 作为 GeoPackage 图层名",
+                "或改用 geojson/geoparquet 合并输出",
+            ],
         )
 
     output = Path(output_path).expanduser()
+    if output.is_symlink():
+        raise ExportError(
+            f"输出路径不能是符号链接：{output}",
+            code="invalid_output",
+        )
     if output.is_dir():
         raise ExportError(
             f"输出路径是目录，需要文件路径：{output}",
             code="invalid_output",
         )
+    if output.exists() and not output.is_file():
+        raise ExportError(
+            f"输出路径不是普通文件：{output}",
+            code="invalid_output",
+        )
     if output.exists() and not overwrite:
         raise ExportError(
             f"输出文件已存在：{output}",
+            code="output_exists",
+            suggestions=["换一个输出路径，或显式设置 overwrite=True"],
+        )
+    summary_path = Path(f"{output}.license.json")
+    if summary_path.is_symlink():
+        raise ExportError(
+            f"许可摘要路径不能是符号链接：{summary_path}",
+            code="invalid_output",
+        )
+    if summary_path.exists() and not overwrite:
+        raise ExportError(
+            f"许可摘要已存在：{summary_path}",
             code="output_exists",
             suggestions=["换一个输出路径，或显式设置 overwrite=True"],
         )
@@ -144,10 +171,9 @@ def export_boundary(
         ],
         "license_summary": summary.model_dump(mode="json"),
     }
-    summary_path = Path(f"{output}.license.json")
-    summary_path.write_text(
+    _write_text_atomic(
+        summary_path,
         json.dumps(summary_payload, ensure_ascii=False, indent=2),
-        encoding="utf-8",
     )
 
     return ExportResult(
@@ -190,18 +216,35 @@ def _load_dataset(path: Path) -> tuple[gpd.GeoDataFrame, DatasetManifest, Path]:
         ) from exc
 
     if path.is_dir():
-        candidates = [dataset_dir / layer.path for layer in manifest.layers]
+        candidates: list[Path] = []
+        for layer in manifest.layers:
+            child = safe_child_path(dataset_dir, layer.path)
+            if child is None:
+                raise ExportError(
+                    f"manifest 图层路径不安全：{layer.path!r}",
+                    code="manifest_invalid",
+                )
+            candidates.append(child)
         source_file = next((item for item in candidates if item.is_file()), None)
     else:
         source_file = path
-        declared = {
-            os.path.normcase(str((dataset_dir / layer.path).resolve()))
-            for layer in manifest.layers
-        }
-        declared.update(
-            os.path.normcase(str((dataset_dir / name).resolve()))
-            for name in manifest.checksums
-        )
+        declared: set[str] = set()
+        for layer in manifest.layers:
+            child = safe_child_path(dataset_dir, layer.path)
+            if child is None:
+                raise ExportError(
+                    f"manifest 图层路径不安全：{layer.path!r}",
+                    code="manifest_invalid",
+                )
+            declared.add(os.path.normcase(str(child)))
+        for name in manifest.checksums:
+            child = safe_child_path(dataset_dir, name)
+            if child is None:
+                raise ExportError(
+                    f"manifest checksum 路径不安全：{name!r}",
+                    code="manifest_invalid",
+                )
+            declared.add(os.path.normcase(str(child)))
         if os.path.normcase(str(source_file.resolve())) not in declared:
             raise ExportError(
                 f"文件不属于该 dataset 的 manifest：{path}",
@@ -244,7 +287,12 @@ def _verify_checksums(manifest: DatasetManifest, dataset_dir: Path) -> list[str]
             f"manifest {manifest.dataset_id} 没有 checksums，无法复核文件完整性"
         )
     for name, expected in manifest.checksums.items():
-        path = dataset_dir / name
+        path = safe_child_path(dataset_dir, name)
+        if path is None:
+            raise ExportError(
+                f"manifest checksum 路径不安全：{name!r}",
+                code="manifest_invalid",
+            )
         if not path.is_file():
             warnings.append(f"manifest 记录的文件不存在，跳过校验：{name}")
             continue
@@ -265,13 +313,27 @@ def _resolve_crs(
     fmt: str,
 ) -> str:
     if fmt == "geojson":
-        if target_crs is not None and target_crs.upper() not in {"EPSG:4326", "WGS84"}:
-            raise ValidationInputError(
-                "GeoJSON 仅支持 EPSG:4326；请改用 GeoPackage 或 GeoParquet",
-            )
+        if target_crs is not None:
+            try:
+                parsed = CRS.from_user_input(target_crs)
+            except Exception as exc:
+                raise ValidationInputError(
+                    f"无效的 target_crs：{target_crs!r}",
+                    suggestions=["使用 EPSG:4326 或省略该参数"],
+                ) from exc
+            if not parsed.equals(CRS.from_epsg(4326)):
+                raise ValidationInputError(
+                    "GeoJSON 仅支持 EPSG:4326；请改用 GeoPackage 或 GeoParquet",
+                )
         return "EPSG:4326"
     if target_crs is not None:
-        return target_crs
+        try:
+            return CRS.from_user_input(target_crs).to_string()
+        except Exception as exc:
+            raise ValidationInputError(
+                f"无效的 target_crs：{target_crs!r}",
+                suggestions=["例如 EPSG:4326、EPSG:3857 或 EPSG:6933"],
+            ) from exc
     first = frames[0].crs
     if first is None:
         raise ExportError(
@@ -433,6 +495,16 @@ def _sha256_file(path: Path) -> str:
         for chunk in iter(lambda: handle.read(1024 * 256), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def _write_text_atomic(path: Path, text: str) -> None:
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        os.replace(tmp_name, path)
+    finally:
+        Path(tmp_name).unlink(missing_ok=True)
 
 
 __all__ = ["FORMAT_ALIASES", "export_boundary"]

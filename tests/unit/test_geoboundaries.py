@@ -1,19 +1,24 @@
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
 import httpx
 import pytest
 
+from geoboundary.cache import Cache
 from geoboundary.errors import (
     ChecksumError,
     FeatureCountMismatchError,
     NotFoundError,
+    SourceError,
     ValidationInputError,
 )
 from geoboundary.sources.geoboundaries import (
+    CATALOG_URL,
     METADATA_URL,
+    GeoBoundariesSource,
     normalize_adm,
     normalize_iso3,
     parse_catalog,
@@ -225,3 +230,33 @@ def test_normalizers():
     assert normalize_adm("adm1") == "ADM1"
     with pytest.raises(ValidationInputError):
         normalize_iso3("SENEGAL")
+
+
+def test_corrupt_cached_catalog_returns_structured_error(tmp_path):
+    cache = Cache(tmp_path / "cache")
+    bad = b"<html>not json</html>"
+    digest = hashlib.sha256(bad).hexdigest()
+    (cache.root / digest).write_bytes(bad)
+    entry_dir = cache.root / Cache._key(CATALOG_URL)
+    entry_dir.mkdir(parents=True, exist_ok=True)
+    (entry_dir / "meta.json").write_text(
+        json.dumps(
+            {
+                "url": CATALOG_URL,
+                "sha256": digest,
+                "size_bytes": len(bad),
+                "content_type": None,
+                "fetched_at": "2026-01-01T00:00:00+00:00",
+            }
+        ),
+        encoding="utf-8",
+    )
+    client = httpx.Client(
+        transport=httpx.MockTransport(lambda request: httpx.Response(404))
+    )
+    source = GeoBoundariesSource(
+        client=client, cache=cache, dataset_root=tmp_path / "datasets"
+    )
+    with pytest.raises(SourceError) as excinfo:
+        source.catalog()
+    assert excinfo.value.code == "catalog_invalid"

@@ -119,3 +119,36 @@ def test_noncommercial_and_noderivatives_are_not_permissive(name):
     assert summary.blocked is True
     assert summary.unknown
     assert any("NonCommercial" in reason for reason in summary.unknown)
+
+
+def test_partial_license_flags_fail_closed():
+    evidence = LicenseEvidence(
+        name="Proprietary Data License v9",
+        commercial_use=True,
+        share_alike=False,
+        redistribution_allowed=None,
+    )
+    assert license_is_unknown(evidence) is not None
+    summary = summarize_licenses([evidence])
+    assert summary.blocked is True
+
+
+def test_flags_diverging_from_name_mapping_fail_closed():
+    evidence = LicenseEvidence(
+        name="Creative Commons Attribution 4.0",
+        commercial_use=True,
+        redistribution_allowed=True,
+        share_alike=True,
+    )
+    assert license_is_unknown(evidence) is not None
+
+
+def test_same_license_keeps_distinct_attributions():
+    summary = summarize_licenses(
+        [
+            _evidence("Creative Commons Attribution 4.0", attribution="Dataset A"),
+            _evidence("Creative Commons Attribution 4.0", attribution="Dataset B"),
+        ]
+    )
+    assert summary.blocked is False
+    assert summary.obligations.attribution == ["Dataset A", "Dataset B"]

@@ -48,6 +48,9 @@
 - 多个候选，或命中自然区域 → `ambiguous`；`message` 要求让用户确认，不得静默选择第一个。
 - 没有候选 → `not_found`；这不是错误信封，`sources_queried` 与 `warnings` 用于说明查过哪些来源。
 - 自然区域候选 `source="natural-regions"`、`level="natural_region"`、`fetchable=false`、`bbox=null`；系统不生成多边形。
+- `candidate.path` 是诊断/证据标识（如 `geoboundaries/SEN`、`wkls.by_id('...')`），不是
+  `fetch_boundary.region_ref` 的统一格式；获取时请使用 `candidate.source` 与 `candidate.id`
+  （wkls 用 UUID；OSM 用 `osm_ref`；天地图用行政区名称）。
 - geoBoundaries catalog 获取失败不会中断解析：结果会带 `warnings`，其他来源仍可用。
 - `include_wkls=true` 但未安装 `overture` extra 时，只追加 warning 并跳过该来源；`include_osm=true` 同理。
 
@@ -62,7 +65,7 @@
 | `variant` | string | `"simplified"` | 仅 geoBoundaries 使用：`simplified` / `full` |
 | `source` | string | `"geoboundaries"` | `geoboundaries` / `naturalearth` / `wkls` / `osm` / `cgaz` / `tianditu` |
 | `scale` | string | `"10m"` | 仅 Natural Earth：`10m` / `50m` / `110m` |
-| `bbox` | number[] \| null | `null` | 仅 Natural Earth 支持 AOI 裁剪 |
+| `bbox` | number[] \| null | `null` | 仅 Natural Earth 支持 AOI 裁剪；必须正好 4 个有限数值 |
 | `output_dir` | string \| null | `null` | 自定义 dataset 根目录；默认 `~/.geoboundary/datasets` |
 | `osm_ref` | string \| null | `null` | 仅 OSM：`R123` / `W123` / `N123`（无前缀按 R） |
 | `admin_level` | string \| null | `null` | 仅 OSM：作为 `admin_level` tag 过滤 |
@@ -74,10 +77,13 @@
 
 - 未知 source，或 registry 中 `status != "active"` 的 source。
 - `region_ref` 为空。
+- `bbox` 不是 4 个有限数值。
 - geoBoundaries 传 `bbox`。
 - Natural Earth 传 `variant != "simplified"`（应改用 `scale`）。
 - CGAZ：`region_ref` 不在 `{global, all, world, *}`；或传 `bbox`。
 - `region_ref` 的 ISO3 不是 3 个字母，或 `level` 不是 `ADM0`–`ADM5`。
+
+`region_ref` 形如 `SEN:ADM0` 时，内嵌层级优先于 `level` 参数；`level` 仅作为缺省层级。
 
 成功（同步）返回：
 
@@ -140,6 +146,7 @@
 
 - `result` 只在 `succeeded` 时有值；`error` 只在 `failed` 时为结构化错误字典。
 - 未知 job 返回错误信封 `code="not_found"`（不是 `job_not_found`；见 [error-codes.md](architecture/error-codes.md) §7）。
+- 只读取作业库；作业库不存在时直接返回 `not_found`，不会创建空数据库。
 
 ## 5. `cancel_job`
 
@@ -162,12 +169,12 @@
 | `profile` | string \| null | `null` | GeoQC 内置 preset 或 `.json`/`.yaml` profile 路径 |
 | `reference_path` | string \| null | `null` | 参考 dataset；触发逐单元对比 + 覆盖 |
 | `expected_units` | string[] \| null | `null` | 期望单元名称列表 |
-| `expected_count` | integer \| null | `null` | 期望单元数量（只能做数量检查） |
+| `expected_count` | integer \| null | `null` | 期望单元数量（≥1；只能做数量检查） |
 | `replay` | boolean \| null | `null` | `null` 自动判断；`true` 强制；`false` 关闭 |
 | `name_column` | string \| null | `null` | 自定义名称列 |
 | `id_column` | string \| null | `null` | 自定义 id 列 |
 | `target_crs` | string | `"EPSG:6933"` | 对比/覆盖的统一投影 |
-| `min_iou` | number | `0.9` | 逐单元匹配的 IoU 阈值 |
+| `min_iou` | number | `0.9` | 逐单元匹配的 IoU 阈值，范围 `[0,1]` |
 
 约束与语义：
 
@@ -225,8 +232,8 @@
 | `dataset_path` | string \| null | `null` | 单个 dataset 文件或目录 |
 | `dataset_paths` | string[] \| null | `null` | 多个 dataset；`dataset_path` 会插到列表最前 |
 | `output_format` | string | `"gpkg"` | `gpkg`/`geopackage`、`parquet`/`geoparquet`、`geojson`/`json` |
-| `layer` | string \| null | `null` | GeoPackage 图层名；多数据集且格式非 `gpkg` 时返回 `invalid_input`；非 GPKG 格式固定为 `boundary` |
-| `target_crs` | string \| null | `null` | 缺省沿用首个输入 CRS；GeoJSON 强制 `EPSG:4326` |
+| `layer` | string \| null | `null` | GeoPackage 图层名；仅支持单数据集，多数据集传 `layer` 返回 `invalid_input`；非 GPKG 格式固定为 `boundary` |
+| `target_crs` | string \| null | `null` | 缺省沿用首个输入 CRS；无效 CRS 返回 `invalid_input`；GeoJSON 强制 `EPSG:4326` |
 | `confirm_unknown_license` | boolean | `false` | 显式确认未知许可后才放行 |
 | `overwrite` | boolean | `false` | 输出已存在时必须显式设为 `true` |
 
@@ -237,7 +244,8 @@
 - 导出前复核 manifest `checksums`；任一文件 SHA-256 不一致抛 `checksum_mismatch`。
 - 许可门禁：未知/`NA`/非标准许可默认 `license_blocked`；`redistribution_allowed=false` 始终阻断。只有用户明确确认后，才可传 `confirm_unknown_license=true`，结果仍保留 warning。
 - 格式：
-  - GeoPackage：每个 dataset 一个图层，图层名由 `dataset_id` 清洗生成；`layer` 可指定 GPKG 图层名，多数据集 + 非 GPKG 会被拒绝。
+  - GeoPackage：每个 dataset 一个图层，图层名由 `dataset_id` 清洗生成；`layer` 仅支持单数据集，
+    多数据集请让每个 dataset 生成独立图层。
   - GeoParquet：单图层 `boundary`；多数据集合并并新增 `_source_dataset` 列。
   - GeoJSON：单图层 `boundary`；强制 `EPSG:4326`，传其他 `target_crs` 返回 `invalid_input`。
 - 写出后回读校验要素数与 CRS；不一致抛 `verification_failed`。
@@ -279,6 +287,7 @@
 ```
 
 - 所有 `GeoBoundaryError` 子类通过 `to_dict()` 序列化：`code`、`message`、`recoverable`、`suggestions`。
+- 错误结果同时设置 MCP `isError=true`，正文仍是上述 JSON 信封；成功结果为 `isError=false`。
 - `ambiguous_region` 额外带 `candidates` 列表（每个候选是 `_row_payload` 字典）。
 - 未映射异常由 `_internal_error_payload()` 返回 `code="internal_error"`，不泄漏 traceback；它不代表数据或质量结论。
 - 错误码、`recoverable` 语义与逐条动作见 [architecture/error-codes.md](architecture/error-codes.md)。
@@ -307,7 +316,8 @@
 - 名称：`boundary_sources`；MIME：`application/json`。
 - 返回 `SourceRegistry`：`schema_version`（`"1.0"`）与 `sources` 列表。
 - 每个 `BoundarySource`：`id`、`name`、`provider`、`coverage`、`levels`、`variants`、`endpoint`、`license`、`attribution`、`authority`、`freshness`、`status`、`notes`。
-- 当前顺序（契约测试固化）：`geoboundaries`、`naturalearth`、`wkls`、`osm`、`cgaz`。
+- 当前顺序（契约测试固化）：`geoboundaries`、`naturalearth`、`wkls`、`osm`、`cgaz`、
+  `tianditu`。
 
 ### `geoboundary://natural-regions`
 
@@ -315,3 +325,54 @@
 - 返回 `NaturalRegionRegistry`：`schema_version`（`"1.0"`）与 `regions` 列表。
 - 每个 `NaturalRegionDefinition`：`id`、`name`、`aliases`、`kind`、`definition`、`source`、`source_url`、`source_version`、`authority`、`notes`。
 - 不包含 geometry/coordinates/bbox；自然区域只供定义确认，不供取几何。
+
+## 11. Tool Annotations 与安全边界
+
+六个工具均在 `tools/list` 的 `annotations` 字段显式声明四个布尔属性。它们是提示而非
+强制策略，但取值必须与真实 handler 行为一致；CI 的
+`scripts/check_mcp_surface.py` 会校验完整性、严格布尔类型与协议序列化。
+
+| 工具 | readOnlyHint | destructiveHint | idempotentHint | openWorldHint |
+|---|:---:|:---:|:---:|:---:|
+| `resolve_region` | false | false | true | true |
+| `fetch_boundary` | false | false | false | true |
+| `get_job_status` | true | false | true | false |
+| `cancel_job` | false | true | true | false |
+| `validate_boundary` | true | false | true | false |
+| `export_boundary` | false | true | false | false |
+
+判断依据：
+
+- `resolve_region`：查询 geoBoundaries catalog 与可选 Overture/OSM；首次调用会写入
+  内容寻址缓存，因此不是严格只读；只新增缓存、不破坏已有数据；重复查询收敛到相同候选。
+- `fetch_boundary`：下载外部数据并写 `boundary.geojson` / `manifest.json` /
+  `lockfile.json`；`background=true` 或 CGAZ 每次都会创建新 job，因此不幂等；
+  它刷新自己的派生 dataset 目录，但不删除用户数据。
+- `get_job_status`：通过 SQLite `mode=ro` 只读连接查询作业库；作业库不存在时返回
+  `not_found`，不创建数据库、不建表、不执行恢复，重复轮询无副作用。
+- `cancel_job`：修改作业状态并可能中止进行中的获取，不是纯新增操作，因此标记
+  destructive；已结束作业保持终态，重复取消无额外效果，因此幂等。取消是协作式的：
+  geoBoundaries / Natural Earth / CGAZ 在下载回调中立即中止；wkls / OSM / 天地图在步骤之间
+  检查取消标志，已写入的 dataset 文件不会被删除。
+- `validate_boundary`：只读本地 dataset/reference/lockfile 并计算质量报告；不写输入数据，
+  重复调用结论一致（`generated_at` 除外）。
+- `export_boundary`：写输出文件与 `<output>.license.json`；`overwrite=true` 会替换已有
+  输出，重复调用在 `overwrite=false` 时返回 `output_exists`，因此既 destructive 又不幂等。
+
+安全边界：
+
+- 文件写入范围：`fetch_boundary` 只写 dataset 根目录（默认 `~/.geoboundary/datasets`，
+  可用 `output_dir` 覆盖）；`export_boundary` 只写 `output_path` 与其 license sidecar；
+  缓存写入 `~/.geoboundary/cache`。`validate_boundary` 不写文件。
+- 路径安全：zip 解压拒绝绝对路径、盘符/UNC、`..`、符号链接、加密/特殊条目与压缩炸弹；
+  `export_boundary` 要求输入属于 dataset manifest，并拒绝目录输出与未授权覆盖。
+- 外部访问：所有下载走 HTTPS，带连接/读取超时、大小上限与有界重试；天地图 token 只从
+  `TIANDITU_TOKEN` 或构造参数读取，不进入 manifest、job 参数、进程参数或错误信息。
+- 许可门禁：未知/`NA` 许可默认阻断；只有显式 `confirm_unknown_license=true` 才放行，
+  且结果保留 warning 与许可原文；来源与 provenance 不因导出丢失。
+
+测试与 CI：`tests/contract/test_mcp_annotations.py` 通过真实 MCP 客户端校验
+`tools/list`、stdio 启动、重复调用、取消终态、导出覆盖与许可阻断；
+`tests/unit/test_secret_redaction.py` 校验 token 不出现在错误信息中。服务启动时会把
+遗留 `running` 作业标记为 `failed + interrupted`（作业库不存在时不创建）。CI 额外运行
+`scripts/check_mcp_surface.py`、`scripts/check_secrets.py`、严格许可审计与 `pip-audit`。

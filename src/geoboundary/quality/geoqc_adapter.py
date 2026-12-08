@@ -25,6 +25,7 @@ from ..models import (
     utc_now,
 )
 from ..precision import MAX_MEAN_SEGMENT_KM, profile_geometry
+from ..security import safe_child_path
 
 _GEOMETRY_TYPES = {"Polygon", "MultiPolygon"}
 _STATUS_MAP = {
@@ -125,8 +126,8 @@ def _resolve_data_path(path: Path) -> Path:
             for layer in raw_layers:
                 if not isinstance(layer, dict) or not isinstance(layer.get("path"), str):
                     continue
-                candidate = path / layer["path"]
-                if candidate.is_file():
+                candidate = safe_child_path(path, layer["path"])
+                if candidate is not None and candidate.is_file():
                     return candidate
     candidates = [
         candidate

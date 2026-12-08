@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import threading
 from pathlib import Path
 
@@ -54,4 +55,36 @@ def test_concurrent_get_same_url_uses_unique_staging(
     assert not errors
     assert len(results) == 2
     assert all(entry.sha256 == digest for entry in results)
+    assert (cache.root / digest).is_file()
+
+
+def test_tampered_meta_cannot_point_outside_cache(
+    tmp_path: Path, monkeypatch
+) -> None:
+    cache = Cache(tmp_path / "cache")
+    url = "https://example.test/data"
+    entry_dir = cache.root / Cache._key(url)
+    entry_dir.mkdir(parents=True)
+    (tmp_path / "victim").write_bytes(b"secret")
+    (entry_dir / "meta.json").write_text(
+        json.dumps({"sha256": "../../victim"}), encoding="utf-8"
+    )
+
+    payload = b"fresh"
+    digest = hashlib.sha256(payload).hexdigest()
+
+    def fake_download(url, destination, **kwargs):
+        Path(destination).write_bytes(payload)
+        return DownloadResult(
+            path=Path(destination),
+            sha256=digest,
+            size_bytes=len(payload),
+            content_type=None,
+            sha256_header=None,
+        )
+
+    monkeypatch.setattr(cache_module, "download", fake_download)
+    entry = cache.get(url, client=None)
+    assert entry.from_cache is False
+    assert entry.sha256 == digest
     assert (cache.root / digest).is_file()

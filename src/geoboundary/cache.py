@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -18,6 +19,17 @@ from .security import DEFAULT_MAX_DOWNLOAD_BYTES, download
 
 def default_home() -> Path:
     return Path(os.environ.get("GEOBOUNDARY_HOME", "~/.geoboundary")).expanduser()
+
+
+_SHA256_RE = re.compile(r"[0-9a-f]{64}")
+
+
+def _load_meta(path: Path) -> dict[str, object] | None:
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return payload if isinstance(payload, dict) else None
 
 
 @dataclass(frozen=True)
@@ -51,19 +63,24 @@ class Cache:
         entry_dir = self.root / self._key(url)
         meta_path = entry_dir / "meta.json"
         if not refresh and meta_path.exists():
-            meta = json.loads(meta_path.read_text(encoding="utf-8"))
-            cached_path = self.root / meta["sha256"]
-            if cached_path.exists():
-                actual = _sha256_file(cached_path)
-                if actual == meta["sha256"] and (expected is None or actual == expected):
-                    return CacheEntry(
-                        path=cached_path,
-                        sha256=actual,
-                        url=url,
-                        from_cache=True,
-                    )
-            # 缓存损坏或与固定哈希不一致：移除元数据后重新获取
-            meta_path.unlink(missing_ok=True)
+            meta = _load_meta(meta_path)
+            digest = meta.get("sha256") if meta is not None else None
+            if not isinstance(digest, str) or not _SHA256_RE.fullmatch(digest):
+                # 损坏或被篡改的缓存元数据按 cache miss 处理，绝不允许拼进路径。
+                meta_path.unlink(missing_ok=True)
+            else:
+                cached_path = self.root / digest
+                if cached_path.exists():
+                    actual = _sha256_file(cached_path)
+                    if actual == digest and (expected is None or actual == expected):
+                        return CacheEntry(
+                            path=cached_path,
+                            sha256=actual,
+                            url=url,
+                            from_cache=True,
+                        )
+                # 缓存损坏或与固定哈希不一致：移除元数据后重新获取
+                meta_path.unlink(missing_ok=True)
 
         entry_dir.mkdir(parents=True, exist_ok=True)
         # 唯一暂存文件：同一 URL 的并发下载不能共用路径，否则 os.replace 会互相移走。

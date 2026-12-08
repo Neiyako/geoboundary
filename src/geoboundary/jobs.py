@@ -21,6 +21,7 @@ from pydantic import Field
 
 from .errors import GeoBoundaryError, NotFoundError
 from .models import GeoModel, utc_now
+from .security import redact_secrets
 
 
 class JobStatus(StrEnum):
@@ -155,6 +156,41 @@ def _row_to_record(row: sqlite3.Row) -> JobRecord:
     )
 
 
+def read_job(path: str | Path, job_id: str) -> JobRecord:
+    """以只读连接读取作业，不创建数据库、不建表、不执行恢复。"""
+    resolved = Path(path).expanduser()
+    if not resolved.is_file():
+        raise NotFoundError(f"job {job_id!r} does not exist")
+    try:
+        uri = resolved.resolve().as_uri() + "?mode=ro"
+        conn = sqlite3.connect(uri, uri=True)
+    except sqlite3.OperationalError as exc:
+        raise JobError(
+            "job store cannot be opened read-only; retry after recovery",
+            code="job_store_unreadable",
+            recoverable=True,
+        ) from exc
+    conn.row_factory = sqlite3.Row
+    try:
+        try:
+            row = conn.execute(
+                "SELECT * FROM jobs WHERE job_id = ?", (job_id,)
+            ).fetchone()
+        except sqlite3.OperationalError as exc:
+            if "no such table" in str(exc).casefold():
+                raise NotFoundError(f"job {job_id!r} does not exist") from exc
+            raise JobError(
+                "job store cannot be read; retry after recovery",
+                code="job_store_unreadable",
+                recoverable=True,
+            ) from exc
+    finally:
+        conn.close()
+    if row is None:
+        raise NotFoundError(f"job {job_id!r} does not exist")
+    return _row_to_record(row)
+
+
 def _pid_alive(pid: int) -> bool:
     """跨平台判断进程是否仍存活；不支持的平台按存活处理以避免误杀。"""
     if pid <= 0:
@@ -207,10 +243,17 @@ def _interrupted_error() -> dict[str, Any]:
 
 def _exception_to_error(exc: Exception) -> dict[str, Any]:
     if isinstance(exc, GeoBoundaryError):
-        return exc.to_dict()
+        payload = exc.to_dict()
+        payload["message"] = redact_secrets(str(payload.get("message", "")))
+        suggestions = payload.get("suggestions")
+        if isinstance(suggestions, list):
+            payload["suggestions"] = [
+                redact_secrets(str(item)) for item in suggestions
+            ]
+        return payload
     return {
         "code": "job_failed",
-        "message": str(exc) or type(exc).__name__,
+        "message": redact_secrets(str(exc) or type(exc).__name__),
         "recoverable": False,
         "suggestions": ["Inspect the job parameters and retry if the failure is transient."],
         "exception_type": type(exc).__name__,
@@ -644,4 +687,5 @@ __all__ = [
     "JobStore",
     "ProgressCallback",
     "default_jobs_path",
+    "read_job",
 ]

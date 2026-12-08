@@ -14,6 +14,7 @@ evidence. It is not a GIS engine, data catalog, or mapping platform.
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.12%20%7C%203.13-blue)](pyproject.toml)
 [![Release](https://img.shields.io/github/v/release/Neiyako/geoboundary)](https://github.com/Neiyako/geoboundary/releases)
+[![M8ven Verified Publisher](https://m8ven.ai/badge/mcp/neiyako/geoboundary?variant=verified)](https://m8ven.ai/mcp/neiyako/geoboundary)
 
 <p align="center">
   <a href="docs/images/tibetan-plateau.jpg">
@@ -158,6 +159,23 @@ uv run geoboundary-mcp
 | `cancel_job` | 协作式取消作业 |
 | `validate_boundary` | 质量、覆盖、跨源对比、离线重放 |
 | `export_boundary` | 许可门禁后导出 GeoPackage/GeoParquet/GeoJSON |
+
+六个工具都在 `tools/list` 中显式声明 MCP Tool Annotations（严格布尔，随协议以
+`readOnlyHint` / `destructiveHint` / `idempotentHint` / `openWorldHint` 暴露）：
+
+| 工具 | readOnly | destructive | idempotent | openWorld |
+|---|:---:|:---:|:---:|:---:|
+| `resolve_region` | false | false | true | true |
+| `fetch_boundary` | false | false | false | true |
+| `get_job_status` | true | false | true | false |
+| `cancel_job` | false | true | true | false |
+| `validate_boundary` | true | false | true | false |
+| `export_boundary` | false | true | false | false |
+
+`resolve_region` / `fetch_boundary` 会访问外部数据源并可能写入内容寻址缓存或 dataset
+目录；`export_boundary` 会写输出文件并可在 `overwrite=true` 时替换已有文件；
+`cancel_job` 会中止进行中的作业。判断依据与文件访问边界见
+[docs/mcp.md](docs/mcp.md#11-tool-annotations-与安全边界)。
 
 完整部署、系统提示词与运行时协议见
 [agent-deployment.md](docs/agent-deployment.md)、[system-prompt.md](agents/system-prompt.md)、

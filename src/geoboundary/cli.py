@@ -50,6 +50,7 @@ from .models import (
 from .natural_regions import load_natural_regions
 from .registry import find_source, load_registry
 from .resolve import resolve_region
+from .security import redact_secrets
 from .sources.cgaz import CgazSource, normalize_cgaz_adm
 from .sources.geoboundaries import GeoBoundariesSource, normalize_adm, normalize_iso3
 from .sources.naturalearth import NaturalEarthSource
@@ -97,7 +98,7 @@ def _echo_json(payload: dict[str, Any]) -> None:
 def _internal_error(exc: Exception) -> GeoBoundaryError:
     return GeoBoundaryError(
         code="internal_error",
-        message=f"{type(exc).__name__}: {exc}",
+        message=redact_secrets(f"{type(exc).__name__}: {exc}"),
         suggestions=[
             "这是未映射的内部错误，不代表数据或质量结论",
             "记录输入与错误信息后重试或报告问题",
@@ -106,11 +107,23 @@ def _internal_error(exc: Exception) -> GeoBoundaryError:
 
 
 def _fail(exc: GeoBoundaryError, *, json_output: bool) -> NoReturn:
+    message = redact_secrets(exc.message)
+    suggestions = [redact_secrets(item) for item in exc.suggestions]
     if json_output:
-        _echo_json({"status": "error", "error": exc.to_dict()})
+        _echo_json(
+            {
+                "status": "error",
+                "error": {
+                    "code": exc.code,
+                    "message": message,
+                    "recoverable": exc.recoverable,
+                    "suggestions": suggestions,
+                },
+            }
+        )
     else:
-        typer.echo(f"[{exc.code}] {exc.message}", err=True)
-        for suggestion in exc.suggestions:
+        typer.echo(f"[{exc.code}] {message}", err=True)
+        for suggestion in suggestions:
             typer.echo(f"  建议：{suggestion}", err=True)
     raise typer.Exit(1)
 

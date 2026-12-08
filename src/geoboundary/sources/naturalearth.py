@@ -8,7 +8,7 @@ import math
 import platform
 import shutil
 import tempfile
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -31,7 +31,7 @@ from ..models import (
     utc_now,
 )
 from ..precision import profile_geometry
-from ..security import safe_extract_zip
+from ..security import safe_extract_zip, transfer_callback
 from .geoboundaries import normalize_adm, normalize_iso3
 
 SOURCE_ID = "naturalearth"
@@ -158,6 +158,8 @@ class NaturalEarthSource:
         bbox: Sequence[float] | None = None,
         output_dir: Path | None = None,
         max_bytes: int = 200 * 1024 * 1024,
+        progress: Callable[[float, str], None] | None = None,
+        is_cancelled: Callable[[], bool] | None = None,
     ) -> FetchResult:
         iso3 = normalize_iso3(iso3)
         adm = normalize_adm(adm)
@@ -185,6 +187,7 @@ class NaturalEarthSource:
             client=self.client,
             max_bytes=max_bytes,
             expected_sha256=spec.sha256,
+            on_bytes=transfer_callback(progress, is_cancelled),
         )
         frame = self._read_filtered(cached.path, iso3, adm, scale, max_bytes=max_bytes)
         if frame.empty:

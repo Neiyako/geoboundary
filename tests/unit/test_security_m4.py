@@ -187,7 +187,24 @@ def test_download_rejects_redirect_downgrade_to_http(tmp_path: Path) -> None:
         download(URL, destination, client=_client(handler))
     assert excinfo.value.code == "insecure_url"
     assert not destination.exists()
-    assert any(url.startswith("http://") for url in seen)
+    # 必须在发出明文请求之前拒绝，而不是先请求再检查最终 URL。
+    assert not any(url.startswith("http://") for url in seen)
+
+
+def test_download_follows_https_redirect(tmp_path: Path) -> None:
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(str(request.url))
+        if request.url.path == "/data.bin":
+            return httpx.Response(302, headers={"Location": "https://cdn.test/payload"})
+        return httpx.Response(200, content=b"data")
+
+    destination = tmp_path / "out.bin"
+    result = download(URL, destination, client=_client(handler))
+    assert result.size_bytes == 4
+    assert destination.read_bytes() == b"data"
+    assert seen == [URL, "https://cdn.test/payload"]
 
 
 def test_download_applies_explicit_timeout(tmp_path: Path) -> None:

@@ -28,12 +28,6 @@ FENCE_RE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
 CALL_RE = re.compile(r"(?<![\w.])([A-Za-z_][A-Za-z0-9_]*)\s*\(")
 KWARG_RE = re.compile(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=(?!=)")
 
-# M4 job tools may not be registered yet; keep the allowlist deliberately small.
-M4_TOOL_PARAMETERS: dict[str, frozenset[str]] = {
-    "get_job_status": frozenset({"job_id"}),
-    "cancel_job": frozenset({"job_id"}),
-}
-
 CLOSING_BRACKETS = {")": "(", "]": "[", "}": "{"}
 OPENING_BRACKETS = set(CLOSING_BRACKETS.values())
 
@@ -272,8 +266,6 @@ def check_skills(
         for call in parse_skill_file(skill_path, display_path):
             tool_calls += 1
             allowed = schemas.get(call.tool)
-            if allowed is None:
-                allowed = M4_TOOL_PARAMETERS.get(call.tool)
             if allowed is None:
                 findings.append(
                     Finding(

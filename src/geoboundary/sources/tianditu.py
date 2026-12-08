@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import urllib.parse
@@ -56,6 +57,12 @@ _BROWSER_UA = (
 )
 # 天地图 v2 level：1=国家，4=省，3=市，2=县（按接口实测推断）。
 _ADM_BY_LEVEL = {"1": "ADM0", "2": "ADM3", "3": "ADM2", "4": "ADM1"}
+
+
+def _redact_token(value: object, token: str) -> str:
+    """错误信息不得回显天地图 token（curl stderr 可能包含完整 URL）。"""
+    text = str(value)
+    return text.replace(token, "***") if token else text
 
 
 def normalize_name(value: object) -> str:
@@ -130,8 +137,9 @@ class TiandituSource:
             else self._query_curl(params)
         )
         if payload.get("status") != 200:
+            detail = payload.get("message") or payload.get("status")
             raise SourceError(
-                f"天地图返回错误：{payload.get('message') or payload.get('status')}",
+                f"天地图返回错误：{_redact_token(detail, token)}",
                 code="source_error",
             )
         data = payload.get("data") or {}
@@ -142,11 +150,12 @@ class TiandituSource:
 
     def _query_httpx(self, params: dict[str, Any]) -> dict[str, Any]:
         assert self.client is not None
+        token = str(params.get("tk") or "")
         try:
-            response = self.client.get(API_URL, params=params)
+            response = self.client.get(API_URL, params=params, timeout=60.0)
         except httpx.HTTPError as exc:
             raise SourceError(
-                f"天地图请求失败：{exc}",
+                f"天地图请求失败：{_redact_token(exc, token)}",
                 code="network_error",
                 recoverable=True,
             ) from exc
@@ -190,8 +199,11 @@ class TiandituSource:
                 recoverable=True,
             ) from exc
         if completed.returncode != 0:
+            stderr = _redact_token(
+                completed.stderr.strip()[:200], str(params.get("tk") or "")
+            )
             raise SourceError(
-                f"curl 请求天地图失败：{completed.stderr.strip()[:200]}",
+                f"curl 请求天地图失败：{stderr}",
                 code="network_error",
                 recoverable=True,
             )
@@ -281,6 +293,11 @@ class TiandituSource:
 
         name = str(chosen.get("name") or region_ref)
         gb_code = str(chosen.get("gb") or "")
+        if gb_code and not re.fullmatch(r"[0-9]{6,12}", gb_code):
+            raise SourceError(
+                "天地图返回的行政区划代码不合法，拒绝用于路径",
+                code="payload_schema_error",
+            )
         level = str(chosen.get("level") or "")
         adm_level = _ADM_BY_LEVEL.get(level, f"tianditu-level-{level or 'unknown'}")
         frame = gpd.GeoDataFrame(
@@ -321,6 +338,11 @@ class TiandituSource:
             self.dataset_root or default_home() / "datasets"
         )
         dataset_dir = root / dataset_id
+        if not dataset_dir.resolve().is_relative_to(root.resolve()):
+            raise SourceError(
+                "dataset 路径越界，拒绝写入",
+                code="unsafe_dataset_path",
+            )
         dataset_dir.mkdir(parents=True, exist_ok=True)
         boundary_path = dataset_dir / "boundary.geojson"
         boundary_path.write_bytes(boundary_bytes)

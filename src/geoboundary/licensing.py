@@ -86,7 +86,7 @@ def license_flags(name: str | None) -> dict[str, bool | None]:
 
 
 def license_is_unknown(evidence: LicenseEvidence) -> str | None:
-    """返回未知原因；None 表示该许可已被标准映射覆盖。"""
+    """返回未知原因；None 表示该许可已被标准映射覆盖且证据完整。"""
     name = (evidence.name or "").strip()
     if name.casefold() in UNKNOWN_LICENSE_TOKENS:
         return UNKNOWN_LICENSE_REASON
@@ -95,12 +95,20 @@ def license_is_unknown(evidence: LicenseEvidence) -> str | None:
             "许可含 NonCommercial/NoDerivatives 限制；现有义务模型无法完整表达，"
             "需人工复核"
         )
-    if (
-        evidence.redistribution_allowed is None
-        and evidence.commercial_use is None
-        and evidence.share_alike is None
-    ):
+    mapped = license_flags(name)
+    core_flags = ("commercial_use", "redistribution_allowed", "share_alike")
+    if all(mapped[flag] is None for flag in core_flags):
         return f"许可 {name!r} 未在标准映射中验证；无法确认再分发义务"
+    for flag in core_flags:
+        actual = getattr(evidence, flag)
+        expected = mapped[flag]
+        if actual is None:
+            return f"许可 {name!r} 缺少 {flag} 证据；不能默认视为允许"
+        if expected is not None and actual != expected:
+            return (
+                f"许可 {name!r} 的 {flag}={actual!r} 与标准映射 {expected!r} 不一致；"
+                "需人工复核原文"
+            )
     return None
 
 
@@ -121,9 +129,9 @@ def summarize_licenses(
 ) -> LicenseSummary:
     """聚合许可证据；返回义务并集与阻断原因，不修改调用方输入。"""
     unique: list[LicenseEvidence] = []
-    seen: set[tuple[str | None, str | None]] = set()
+    seen: set[tuple[str | None, str | None, str | None]] = set()
     for evidence in licenses:
-        key = (evidence.name, evidence.url)
+        key = (evidence.name, evidence.url, evidence.attribution)
         if key in seen:
             continue
         seen.add(key)

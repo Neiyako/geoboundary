@@ -167,6 +167,11 @@ class OsmSource:
 
         element_type, osmid = _osm_identity(row)
         resolved_ref = _osm_ref(element_type, osmid)
+        if not re.fullmatch(r"[RWN][0-9]+", resolved_ref):
+            raise ValidationInputError(
+                "OSM 返回的要素 ID 不合法，拒绝用于路径",
+                suggestions=["换一个 OSM 候选或改用其他 source"],
+            )
         name = str(_row_value(row, "name", "display_name") or place)
         payload = {
             "type": "FeatureCollection",
@@ -188,6 +193,11 @@ class OsmSource:
         dataset_id = f"osm-{resolved_ref}-{sha256[:12]}"
         root = Path(output_dir).expanduser() if output_dir else self.dataset_root
         dataset_dir = root / dataset_id
+        if not dataset_dir.resolve().is_relative_to(root.resolve()):
+            raise ValidationInputError(
+                "dataset 路径越界，拒绝写入",
+                suggestions=["检查 output_dir 与 OSM 要素 ID"],
+            )
         dataset_dir.mkdir(parents=True, exist_ok=True)
         boundary_path = dataset_dir / "boundary.geojson"
         boundary_path.write_bytes(encoded)
