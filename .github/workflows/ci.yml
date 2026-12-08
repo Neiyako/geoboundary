@@ -19,7 +19,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # macos-latest 为 arm64，容量紧张时排队 15 分钟即被取消；固定 Intel 镜像。
+        os: [ubuntu-latest, macos-15-intel, windows-latest]
         python-version: ["3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4

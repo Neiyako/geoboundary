@@ -7,6 +7,11 @@
 
 ## [Unreleased]
 
+### Changed
+
+- CI：macOS job 固定到 `macos-15-intel`，避免 `macos-latest`（arm64）在容量紧张时
+  排队 15 分钟被 GitHub 取消（runner 未分配，0 步骤）；覆盖平台不变。
+
 ## [0.7.1] - 2026-12-08
 
 ### Fixed
