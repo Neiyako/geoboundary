@@ -5,7 +5,7 @@
 Key facts:
 
 - Repository: https://github.com/Neiyako/geoboundary
-- Version: 0.7.0; not yet published to PyPI — install from source with `uv`.
+- Version: 0.7.1; not yet published to PyPI — install from source with `uv`.
 - License: MIT for code and documentation. Datasets keep their upstream licenses and are not redistributed.
 - Data sources: geoBoundaries, Natural Earth, Overture Maps (wkls), OpenStreetMap (osmnx), CGAZ, Tianditu.
 - Administrative levels: ADM0–ADM5; CGAZ supports ADM0–ADM2.

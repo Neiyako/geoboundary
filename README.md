@@ -381,7 +381,7 @@ M6（生产加固）结论 **PASS**，M5 **CONDITIONAL_PASS**，M4/M3 **PASS**�
 未执行项见 [v3-verification.md](docs/architecture/v3-verification.md)。验收证据在
 `docs/architecture/`，变更记录在 [CHANGELOG.md](CHANGELOG.md)，发布操作记录在
 [worklog.md](docs/worklog.md)。当前版本
-[v0.7.0](https://github.com/Neiyako/geoboundary/releases/tag/v0.7.0)；版本号遵循语义化版本，
+[v0.7.1](https://github.com/Neiyako/geoboundary/releases/tag/v0.7.1)；版本号遵循语义化版本，
 tag 为 `v*`，release 工作流构建 wheel/sdist 并发布 GitHub Release。
 
 ## 许可

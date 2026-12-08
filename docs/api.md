@@ -1,6 +1,6 @@
 # Python API
 
-包版本：`geoboundary.__version__ == "0.7.0"`。模型均为 Pydantic v2：`extra="forbid"`、`frozen=True`；跨模块传递时用 `model_dump(mode="json")`。
+包版本：`geoboundary.__version__ == "0.7.1"`。模型均为 Pydantic v2：`extra="forbid"`、`frozen=True`；跨模块传递时用 `model_dump(mode="json")`。
 
 包级导出（`src/geoboundary/__init__.py`）：
 
