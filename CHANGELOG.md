@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-08
+
 ### Added
 
 - 拓扑验证：行政边界默认质量配置启用 `no_overlap`；新增内置检查
@@ -58,9 +60,6 @@
 - 制图审图号：支持 `review_numbers.<region>`、`layout.<region>.review_number`、
   顶层 `review_number` 与 CLI `--review-number`；江苏、青藏高原、山东生效，德国不适用；
   未提供时不显示，`elements.review_number=false` 可关闭。
-
-### Fixed
-
 - 天地图：错误信息与 curl stderr 不再回显 `TIANDITU_TOKEN`；HTTP 查询显式设置超时；
   远端 `gb` 代码与 dataset 路径做格式/越界校验，拒绝路径逃逸。
 - 作业：`get_job_status` 改用 SQLite `mode=ro` 只读连接，不创建数据库、不执行恢复；

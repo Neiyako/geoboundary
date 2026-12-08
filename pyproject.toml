@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "geoboundary"
-version = "0.6.0"
+version = "0.7.0"
 description = "Python library, CLI, and MCP server for administrative boundary data: resolve regions, fetch from geoBoundaries, Natural Earth, and OSM, validate precision and licensing, and export GeoJSON, GeoPackage, or GeoParquet with provenance."
 readme = "README.md"
 license = { text = "MIT" }

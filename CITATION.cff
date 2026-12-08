@@ -8,8 +8,8 @@ authors:
 repository-code: "https://github.com/Neiyako/geoboundary"
 url: "https://github.com/Neiyako/geoboundary"
 license: MIT
-version: 0.6.0
-date-released: 2026-12-05
+version: 0.7.0
+date-released: 2026-12-08
 keywords:
   - geospatial
   - administrative-boundaries
@@ -17,11 +17,14 @@ keywords:
   - gis
   - geojson
   - geopackage
+  - geoparquet
   - mcp
   - model-context-protocol
   - agent
   - natural-earth
   - geoboundaries
   - openstreetmap
+  - overture-maps
+  - tianditu
   - data-provenance
   - license-compliance

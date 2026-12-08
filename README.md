@@ -16,6 +16,8 @@ evidence. It is not a GIS engine, data catalog, or mapping platform.
 [![Release](https://img.shields.io/github/v/release/Neiyako/geoboundary)](https://github.com/Neiyako/geoboundary/releases)
 [![M8ven Verified Publisher](https://m8ven.ai/badge/mcp/neiyako/geoboundary?variant=verified)](https://m8ven.ai/mcp/neiyako/geoboundary)
 
+**目录**：[为什么](#为什么) · [能力](#能力) · [适用场景](#适用场景) · [定位与相邻项目](#定位与相邻项目) · [安装](#安装) · [快速开始](#快速开始) · [常见问题](#常见问题) · [数据源与许可](#数据源与许可) · [精度与合规](#精度与合规) · [制图样例](#制图样例) · [文档索引](#文档索引) · [开发](#开发) · [许可](#许可)
+
 <p align="center">
   <a href="docs/images/tibetan-plateau.jpg">
     <img src="docs/images/tibetan-plateau.jpg" alt="青藏高原多要素地图" width="100%">
@@ -35,6 +37,13 @@ evidence. It is not a GIS engine, data catalog, or mapping platform.
 - **精度可度量**：顶点数、平均段长、最粗要素，超过 5 km 阈值给出 WARN；
 - **质量不粉饰**：`NOT_RUN`、`INSUFFICIENT_EVIDENCE` 不会被写成通过；
 - **agent 原生**：MCP 工具 + Skills + 运行时协议，适配 Claude、Codex、Cursor 等客户端。
+
+## 适用场景
+
+- **数据工程**：为分析管线准备可审计的行政边界，保留来源、许可与校验证据；
+- **AI agent**：通过 MCP 让 Claude、Cursor 等客户端按需获取并校验边界，而不是让模型猜数据；
+- **科研与制图**：比较多个来源的精度与拓扑差异，在导出前完成许可门禁与合规检查；
+- **中国地图合规**：避开 Natural Earth 国界问题，使用合规来源并在发布前完成送审流程。
 
 ## 能力
 
@@ -368,9 +377,11 @@ GEOBOUNDARY_LIVE=1 uv run pytest -q -rs tests/live -m live
 ## 里程碑与发布
 
 M6（生产加固）结论 **PASS**，M5 **CONDITIONAL_PASS**，M4/M3 **PASS**，M2
-**CONDITIONAL_PASS**。验收证据在 `docs/architecture/`，变更记录在
-[CHANGELOG.md](CHANGELOG.md)，发布操作记录在 [worklog.md](docs/worklog.md)。当前版本
-[v0.6.0](https://github.com/Neiyako/geoboundary/releases/tag/v0.6.0)；版本号遵循语义化版本，
+**CONDITIONAL_PASS**；V3（拓扑验证、精度简化、精度基准）为 **CONDITIONAL_PASS**，
+未执行项见 [v3-verification.md](docs/architecture/v3-verification.md)。验收证据在
+`docs/architecture/`，变更记录在 [CHANGELOG.md](CHANGELOG.md)，发布操作记录在
+[worklog.md](docs/worklog.md)。当前版本
+[v0.7.0](https://github.com/Neiyako/geoboundary/releases/tag/v0.7.0)；版本号遵循语义化版本，
 tag 为 `v*`，release 工作流构建 wheel/sdist 并发布 GitHub Release。
 
 ## 许可
