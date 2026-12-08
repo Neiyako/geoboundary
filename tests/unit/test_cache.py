@@ -58,6 +58,38 @@ def test_concurrent_get_same_url_uses_unique_staging(
     assert (cache.root / digest).is_file()
 
 
+def test_replace_permission_error_accepts_existing_identical_file(
+    tmp_path: Path, monkeypatch
+) -> None:
+    payload = b'{"ok": true}'
+    digest = hashlib.sha256(payload).hexdigest()
+
+    def fake_download(url, destination, **kwargs):
+        Path(destination).write_bytes(payload)
+        return DownloadResult(
+            path=Path(destination),
+            sha256=digest,
+            size_bytes=len(payload),
+            content_type=None,
+            sha256_header=None,
+        )
+
+    def deny_replace(src, dst):
+        raise PermissionError(13, "Access is denied")
+
+    monkeypatch.setattr(cache_module, "download", fake_download)
+    monkeypatch.setattr(cache_module.os, "replace", deny_replace)
+
+    cache = Cache(tmp_path / "cache")
+    (cache.root / digest).write_bytes(payload)
+
+    entry = cache.get("https://example.test/data", client=None)
+
+    assert entry.sha256 == digest
+    assert entry.from_cache is False
+    assert (cache.root / digest).is_file()
+
+
 def test_tampered_meta_cannot_point_outside_cache(
     tmp_path: Path, monkeypatch
 ) -> None:

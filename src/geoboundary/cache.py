@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -95,7 +96,13 @@ class Cache:
                 on_bytes=on_bytes,
             )
             final_path = self.root / result.sha256
-            os.replace(tmp_path, final_path)
+            try:
+                os.replace(tmp_path, final_path)
+            except PermissionError:
+                # Windows：并发写同一内容寻址文件时目标可能被短暂占用；
+                # 已有同哈希文件即视为写入成功。
+                if not _file_matches(final_path, result.sha256):
+                    raise
         finally:
             tmp_path.unlink(missing_ok=True)
         meta = {
@@ -133,3 +140,14 @@ def _sha256_file(path: Path) -> str:
         for chunk in iter(lambda: handle.read(1024 * 256), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def _file_matches(path: Path, digest: str, attempts: int = 20, delay: float = 0.05) -> bool:
+    for attempt in range(attempts):
+        try:
+            return path.is_file() and _sha256_file(path) == digest
+        except OSError:
+            if attempt == attempts - 1:
+                return False
+            time.sleep(delay)
+    return False
