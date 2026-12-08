@@ -9,6 +9,29 @@
 
 ### Added
 
+- 拓扑验证：行政边界默认质量配置启用 `no_overlap`；新增内置检查
+  `geometry.rings`、`geometry.duplicate_vertices`、`geometry.degenerate`、
+  `geometry.duplicate_geometries`、`geometry.reprojected_valid`、`topology.gaps`
+  （缝隙按 WARN 报告面积与位置）。`validate` 不再因未配置的 GeoQC 检查恒为
+  `insufficient_evidence`；CHN fixture 由“证据不足”变为“通过但有精度警告”，
+  FRA fixture 报出 2 处被包围缝隙（12.85 km² 与 0.075 km²）。
+- 精度感知简化 `geoboundary simplify`：`low/medium/high/native` 四级，
+  容差按 0.2 mm × 目标比例尺换算或显式指定；多要素优先 `coverage_simplify`
+  保持共享弧；部件/内环减少时保留原几何并计数；报告含输入/输出 SHA-256、
+  米制 CRS 选择理由、前后统计、Hausdorff、对称差、IoU 与面积误差。
+- `crs.py`：统一米制 CRS 选择（UTM / 局部 LAEA / 极区 EASE-Grid / EPSG:6933），
+  选择理由写入简化报告；显式 CRS 必须是米制投影。
+- 跨源对比新增面积相对误差：`UnitMatch.area_error_ratio` 与
+  `ComparisonReport.boundary_area_error_ratio`；`FetchResult` 新增 `crs`（默认 EPSG:4326），
+  agent 不必再从 manifest 推断交换投影。
+- 精度基准 `benchmarks/bench_accuracy.py`：解析真值用例（同一面、平移、缩放、
+  岛屿/内环、反经线、极区 CRS）+ 可选本地真实参考对比；缺参考时 `NOT_RUN`，
+  输出 JSON/Markdown；CI `audit` job 执行。
+- `pyproject.toml` 增加 pytest `pythonpath = ["src"]`，避免 editable `.pth`
+  被 macOS `UF_HIDDEN` 标志跳过时测试无法导入包。
+
+### Fixed
+
 - MCP trust surface：六个工具全部显式声明 `readOnlyHint`、`destructiveHint`、
   `idempotentHint`、`openWorldHint`（严格布尔），并随 `tools/list` 以 camelCase 暴露；
   新增 `scripts/check_mcp_surface.py` 与 MCP 契约/stdio 启动/重复调用/取消终态测试。

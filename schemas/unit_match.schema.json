@@ -101,6 +101,18 @@
       "default": null,
       "title": "Centroid Distance M"
     },
+    "area_error_ratio": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Area Error Ratio"
+    },
     "status": {
       "default": "match",
       "title": "Status",

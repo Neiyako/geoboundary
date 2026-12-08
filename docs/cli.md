@@ -20,6 +20,7 @@ uv run geoboundary --version
 | `geoboundary plan` | 解析区域并列出候选；歧义退出码 3 | `query`、`--level`、`--json` |
 | `geoboundary validate` | 质量报告 + 覆盖 + 对比 + 重放 | `path`、`--reference`、`--expected-units`、`--expected-count`、`--replay/--no-replay`、`--profile`、`--json` |
 | `geoboundary inspect` | 查看 manifest 与 lockfile 摘要 | `path`、`--json` |
+| `geoboundary simplify` | 按精度等级简化并输出偏差报告 | `path`、`--level`、`--tolerance-m`、`--target-scale`、`--metric-crs`、`--output`、`--overwrite`、`--json` |
 | `geoboundary export` | 许可门禁后导出 GPKG/GeoParquet/GeoJSON | `path`、`output`、`--format`、`--confirm-unknown-license`、`--overwrite`、`--json` |
 | `geoboundary providers` | 来源注册表摘要表 | `--json` |
 | `geoboundary sources` | 完整 source registry JSON | 无选项 |
@@ -146,7 +147,39 @@ geoboundary inspect PATH [--json]
 - 缺 manifest 抛 `manifest_missing`，退出 1。
 - 这是摘要，不重新计算质量或重放。
 
-## 6. `export`
+## 6. `simplify`
+
+```text
+geoboundary simplify PATH [OPTIONS]
+```
+
+按精度等级简化边界，输出派生文件与 JSON 偏差报告。默认不修改输入。
+
+| 名称 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `PATH` | 位置参数，必填 | — | 数据集目录或 `GeoJSON/GPKG/SHP/Parquet` 文件 |
+| `--level` / `-l` | string | `high` | `low`（1:500 万，1000 m）、`medium`（1:100 万，200 m）、`high`（1:25 万，50 m）、`native`（不简化） |
+| `--tolerance-m` | float | 无 | 显式简化参数（米），覆盖等级预设；与 `native` 互斥；实际最大偏移看报告 Hausdorff |
+| `--target-scale` | int | 无 | 目标比例尺分母；容差 = 0.2 mm × 分母 |
+| `--metric-crs` | string | 自动 | 显式米制投影 CRS（如 `EPSG:32631`）；自动选择理由写入报告 |
+| `--output` / `-o` | path | `<输入名>.<level>.<后缀>` | 输出文件 |
+| `--report` | path | `<输出>.simplify.json` | JSON 报告路径 |
+| `--layer` | string | 无 | GPKG 输入/输出图层名 |
+| `--overwrite` | bool | false | 允许覆盖已存在输出 |
+| `--json` | bool | false | 输出 JSON 报告 |
+
+行为：
+
+- 多要素且 coverage 有效时使用 `shapely.coverage_simplify` 保持共享弧；否则逐要素
+  `simplify(preserve_topology=True)`，并在报告的 `warnings` 中说明。
+- 简化后若某要素的部件数/内环数减少、为空或无效，保留原几何并计入 `rejected_features`；
+  绝不静默丢弃岛屿或填充孔洞。
+- `native` 保留原始几何（包括无效几何，只写 warning），不做 `make_valid`。
+- 报告包含输入/输出 SHA-256、`metric_crs` 选择理由、前后顶点/面/内环/面积/平均段长，
+  以及 Hausdorff、对称差、IoU、面积误差；GeoJSON 输出按 RFC 7946 转为 EPSG:4326。
+- 退出码：成功 0；输入/输出错误 1；不存在“部分成功”。
+
+## 7. `export`
 
 ```text
 geoboundary export PATH OUTPUT [OPTIONS]
@@ -166,7 +199,7 @@ geoboundary export PATH OUTPUT [OPTIONS]
 - 没有 `--target-crs` 选项：默认沿用输入 CRS；GeoJSON 强制 `EPSG:4326`。
 - 没有 `--layer` 选项：单数据集导出；GPKG 图层名由 `dataset_id` 生成。
 
-## 7. `providers` / `sources`
+## 8. `providers` / `sources`
 
 ```bash
 geoboundary providers [--json]
@@ -176,7 +209,7 @@ geoboundary sources
 - `providers`：JSON 为 `{"status":"ok","providers":[{id,name,levels,status,license}]}`；表格输出含 `id/name/levels/status/license`。
 - `sources`：直接输出完整 `SourceRegistry` JSON（`schema_version` + `sources`），没有 `--json` 选项，也没有 `status` 包装；等价 MCP `geoboundary://sources`。
 
-## 8. `cache`
+## 9. `cache`
 
 ```bash
 geoboundary cache [--json]
@@ -190,7 +223,7 @@ geoboundary cache --clear --yes [--json]
   - 摘要：`{"status":"ok","cache":{"dir","exists","size_bytes","entries"}}`
   - 清理：`{"status":"ok","cache":{"dir","cleared":true,"removed_entries","size_bytes"}}`
 
-## 9. 退出码
+## 10. 退出码
 
 | 退出码 | 含义 | 触发 |
 |---|---|---|
@@ -201,7 +234,7 @@ geoboundary cache --clear --yes [--json]
 
 `--json` 下退出码 1 仍输出 `{"status":"error","error":{...}}` 到 stdout；非 JSON 模式把错误与建议写到 stderr。
 
-## 10. 限制
+## 11. 限制
 
 - CLI 没有 `--admin-level` / `--osm-ref`，OSM 精确取数请用 MCP 或 SDK。
 - CLI 没有 `--target-crs`、`--min-iou`、`--name-column`、`--id-column`、`--layer`；需要这些时用 MCP `validate_boundary`/`export_boundary` 或 Python API。

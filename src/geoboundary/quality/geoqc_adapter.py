@@ -26,6 +26,7 @@ from ..models import (
 )
 from ..precision import MAX_MEAN_SEGMENT_KM, profile_geometry
 from ..security import safe_child_path
+from ..topology import coverage_checks, reprojection_check, structural_checks
 
 _GEOMETRY_TYPES = {"Polygon", "MultiPolygon"}
 _STATUS_MAP = {
@@ -82,6 +83,10 @@ def validate_dataset(dataset_path: str | Path, *, profile: str | None = None) ->
         quality_score = None
         category_scores = []
         schema_version = None
+
+    checks.extend(structural_checks(frame))
+    checks.append(reprojection_check(frame))
+    checks.extend(coverage_checks(frame, include_overlaps=backend != "geoqc"))
 
     if repair_notes:
         checks.append(
@@ -167,7 +172,7 @@ def _run_geoqc(
         return None
 
     try:
-        profile_arg, preset_arg = _profile_args(geoqc, profile)
+        profile_arg, preset_arg = _profile_args(geoqc, profile, path=path)
     except ValidationInputError:
         raise
     except Exception as exc:
@@ -216,14 +221,21 @@ def _run_geoqc(
     return "builtin+fallback", checks, [], None, [], None
 
 
-def _profile_args(geoqc: Any, profile: str | None) -> tuple[Any, str | None]:
+def _profile_args(
+    geoqc: Any,
+    profile: str | None,
+    *,
+    path: Path | None = None,
+) -> tuple[Any, str | None]:
     """解析 profile：文件走 load_quality_profile，内置名称映射到 preset 配置。
 
-    geoqc 0.2.0 的 audit_dataset 在 profile 非 None 时忽略 preset 参数，
-    因此这里直接构造带 preset 的 QualityProfile，避免预设被静默丢弃。
+    未显式指定时使用行政边界默认配置：几何、CRS 与拓扑检查必须运行；
+    ``no_overlap`` 为错误，缝隙/重复几何由内置检查以 WARN 报告。
     """
     if profile is None:
-        return None, None
+        if path is None:
+            return None, None
+        return _default_boundary_profile(geoqc, path), None
     candidate = Path(profile).expanduser()
     if candidate.is_file():
         try:
@@ -249,6 +261,40 @@ def _profile_args(geoqc: Any, profile: str | None) -> tuple[Any, str | None]:
             "或传入 .json/.yaml profile 文件路径",
         ],
     )
+
+
+def _default_boundary_profile(geoqc: Any, path: Path) -> Any:
+    """行政边界默认质量配置：几何/CRS/拓扑必跑，属性与跨图层检查不参与。
+
+    GeoQC 只承载 ``no_overlap``（重叠是明确的拓扑错误）；缝隙与重复几何由
+    ``topology.coverage_checks`` / ``structural_checks`` 以 WARN 报告，避免
+    GeoQC 把 warning 级规则静默记为 passed 而丢失证据。
+    """
+    rules = [
+        geoqc.TopologyRule(
+            rule_type=geoqc.TopologyRuleType.NO_OVERLAP,
+            layer=layer,
+        )
+        for layer in _layer_names(path)
+    ]
+    return geoqc.QualityProfile(
+        name="administrative-boundary",
+        enabled_checks=("geometry", "crs", "topology"),
+        topology_rules=tuple(rules),
+    )
+
+
+def _layer_names(path: Path) -> list[str]:
+    """读取文件图层名；GeoQC 对单文件图层的命名与 pyogrio 一致。"""
+    try:
+        import pyogrio
+
+        names = [str(row[0]) for row in pyogrio.list_layers(path) if len(row)]
+        if names:
+            return names
+    except Exception:
+        pass
+    return [path.stem]
 
 
 def _map_geoqc(
@@ -294,8 +340,16 @@ def _map_geoqc(
             for issue in issues_in_check[:3]
         ]
         reason = getattr(item, "reason", None)
+        reason_text = str(reason or "")
+        if (
+            status is CheckStatus.SKIPPED
+            and "Check not selected by quality profile" in reason_text
+        ):
+            # 未选择的检查是配置范围，不是证据缺口；不得让它把 verdict 压成
+            # insufficient_evidence。
+            continue
         if reason and not evidence_parts:
-            evidence_parts.append(str(reason))
+            evidence_parts.append(reason_text)
         checks.append(
             QualityCheck(
                 check_id=str(getattr(item, "name", "geoqc.check")),

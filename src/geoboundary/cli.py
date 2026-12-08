@@ -1,4 +1,5 @@
-"""Typer CLI：fetch / job / plan / validate / inspect / export / providers / sources / cache。
+"""Typer CLI：fetch / job / plan / validate / inspect / simplify / export /
+providers / sources / cache。
 
 设计约束：
 - 薄封装同一 core（resolve/fetch/assess/export），不复制业务判定逻辑；
@@ -46,11 +47,13 @@ from .models import (
     QualityReport,
     ResolveResult,
     ResolveStatus,
+    SimplifyReport,
 )
 from .natural_regions import load_natural_regions
 from .registry import find_source, load_registry
 from .resolve import resolve_region
 from .security import redact_secrets
+from .simplify import simplify_dataset
 from .sources.cgaz import CgazSource, normalize_cgaz_adm
 from .sources.geoboundaries import GeoBoundariesSource, normalize_adm, normalize_iso3
 from .sources.naturalearth import NaturalEarthSource
@@ -864,6 +867,76 @@ def _print_inspect(payload: dict[str, Any]) -> None:
 # ---------------------------------------------------------------------------
 # export
 # ---------------------------------------------------------------------------
+
+
+@app.command()
+def simplify(
+    path: str = typer.Argument(..., help="数据集目录或边界文件路径"),
+    level: str = typer.Option(
+        "high", "--level", "-l", help="精度等级：low|medium|high|native"
+    ),
+    tolerance_m: float | None = typer.Option(
+        None, "--tolerance-m", help="显式简化容差（米），覆盖等级预设"
+    ),
+    target_scale: int | None = typer.Option(
+        None, "--target-scale", help="目标比例尺分母，如 250000"
+    ),
+    metric_crs: str | None = typer.Option(
+        None, "--metric-crs", help="显式米制投影 CRS，如 EPSG:32631"
+    ),
+    output: str | None = typer.Option(
+        None, "--output", "-o", help="输出文件；默认 <输入名>.<level>.<后缀>"
+    ),
+    report: str | None = typer.Option(
+        None, "--report", help="JSON 报告路径；默认 <输出>.simplify.json"
+    ),
+    layer: str | None = typer.Option(None, "--layer", help="GPKG 输入/输出图层名"),
+    overwrite: bool = typer.Option(False, "--overwrite", help="允许覆盖已存在输出"),
+    json_output: bool = typer.Option(False, "--json", help="输出 JSON 报告"),
+) -> None:
+    """按精度等级简化边界，并写出前后偏差报告（顶点、Hausdorff、IoU、面积差）。"""
+    with _errors(json_output):
+        result = simplify_dataset(
+            path,
+            level=level,
+            tolerance_m=tolerance_m,
+            target_scale_denominator=target_scale,
+            metric_crs=metric_crs,
+            output_path=output,
+            layer=layer,
+            overwrite=overwrite,
+        )
+        sidecar = (
+            Path(report).expanduser()
+            if report
+            else Path(result.output_path).with_suffix(".simplify.json")
+        )
+        sidecar.write_text(result.model_dump_json(indent=2), encoding="utf-8")
+        if json_output:
+            payload = result.model_dump(mode="json")
+            payload["report_path"] = str(sidecar)
+            _echo_json(payload)
+            return
+        _print_simplify(result, sidecar)
+
+
+def _print_simplify(report: SimplifyReport, report_path: Path) -> None:
+    console = Console()
+    console.print(
+        f"[bold]简化完成[/bold] {report.input_path} -> {report.output_path}"
+    )
+    console.print(
+        f"等级 {report.level}；容差 {report.tolerance_m} m；"
+        f"米制 CRS {report.metric_crs}（{report.metric_crs_method}）"
+    )
+    console.print(
+        f"顶点 {report.before.vertices} -> {report.after.vertices}；"
+        f"Hausdorff 最大 {report.deviation.hausdorff_m_max} m；"
+        f"IoU {report.deviation.iou}"
+    )
+    if report.rejected_features:
+        console.print(f"保留原几何的要素：{report.rejected_features} 个")
+    console.print(f"报告：{report_path}")
 
 
 @app.command()

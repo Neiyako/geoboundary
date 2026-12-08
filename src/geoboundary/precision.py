@@ -8,6 +8,8 @@ simplified 与 full 可能来自同一份低精度上游（例如 Wikimedia SVG�
 from __future__ import annotations
 
 import statistics
+from dataclasses import dataclass
+from enum import StrEnum
 from typing import Any
 
 import geopandas as gpd
@@ -15,9 +17,114 @@ from pyproj import Geod
 from shapely.geometry import MultiPolygon, Polygon
 from shapely.geometry.base import BaseGeometry
 
+from .errors import ValidationInputError
+
 # 省级及以上制图的经验阈值：平均边长超过 5 km 时，边界折线明显可见。
 MAX_MEAN_SEGMENT_KM = 5.0
 _GEOD = Geod(ellps="WGS84")
+
+# 0.2 mm 是常见印刷地图上人眼可分辨的最小线宽；容差 = 0.2 mm × 比例尺分母。
+CARTOGRAPHIC_TOLERANCE_MM = 0.2
+
+
+class PrecisionLevel(StrEnum):
+    """处理精度等级（GeoBoundary 的处理策略，不是数据源精度承诺）。"""
+
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+    NATIVE = "native"
+
+
+@dataclass(frozen=True)
+class PrecisionPolicy:
+    level: PrecisionLevel
+    target_scale_denominator: int | None
+    tolerance_m: float | None
+    description: str
+
+
+PRECISION_POLICIES: dict[PrecisionLevel, PrecisionPolicy] = {
+    PrecisionLevel.LOW: PrecisionPolicy(
+        level=PrecisionLevel.LOW,
+        target_scale_denominator=5_000_000,
+        tolerance_m=1_000.0,
+        description="快速预览：1:500 万目标比例尺，简化参数 1000 m",
+    ),
+    PrecisionLevel.MEDIUM: PrecisionPolicy(
+        level=PrecisionLevel.MEDIUM,
+        target_scale_denominator=1_000_000,
+        tolerance_m=200.0,
+        description="一般地图展示：1:100 万目标比例尺，简化参数 200 m",
+    ),
+    PrecisionLevel.HIGH: PrecisionPolicy(
+        level=PrecisionLevel.HIGH,
+        target_scale_denominator=250_000,
+        tolerance_m=50.0,
+        description="科研分析与详细制图：1:25 万目标比例尺，简化参数 50 m",
+    ),
+    PrecisionLevel.NATIVE: PrecisionPolicy(
+        level=PrecisionLevel.NATIVE,
+        target_scale_denominator=None,
+        tolerance_m=None,
+        description="保留原始几何，不做简化",
+    ),
+}
+
+
+def precision_policy(
+    level: str | PrecisionLevel,
+    *,
+    tolerance_m: float | None = None,
+    target_scale_denominator: int | None = None,
+) -> PrecisionPolicy:
+    """解析精度等级；显式容差/比例尺覆盖预设，并保持参数自洽。"""
+    try:
+        parsed = PrecisionLevel(str(level).casefold())
+    except ValueError as exc:
+        raise ValidationInputError(
+            f"未知精度等级 {level!r}",
+            suggestions=["可选：low、medium、high、native"],
+        ) from exc
+    base = PRECISION_POLICIES[parsed]
+    if parsed is PrecisionLevel.NATIVE:
+        if tolerance_m is not None or target_scale_denominator is not None:
+            raise ValidationInputError(
+                "native 等级保留原始几何，不接受容差或目标比例尺",
+                suggestions=["需要简化时改用 low/medium/high，或显式传 tolerance_m"],
+            )
+        return base
+    scale = target_scale_denominator
+    tolerance = tolerance_m
+    if tolerance is None:
+        if scale is None:
+            scale = base.target_scale_denominator
+        if scale is None or scale <= 0:
+            raise ValidationInputError(
+                f"目标比例尺分母必须为正数，收到 {scale!r}",
+            )
+        tolerance = CARTOGRAPHIC_TOLERANCE_MM / 1000.0 * float(scale)
+    elif tolerance <= 0:
+        raise ValidationInputError(
+            f"简化容差必须为正数（米），收到 {tolerance}",
+        )
+    description = base.description
+    if (
+        tolerance != base.tolerance_m
+        or (scale or base.target_scale_denominator)
+        != base.target_scale_denominator
+    ):
+        description = (
+            f"自定义策略：目标比例尺 1:{scale:,}，简化参数 {tolerance:g} m"
+            if scale
+            else f"自定义策略：简化参数 {tolerance:g} m"
+        )
+    return PrecisionPolicy(
+        level=parsed,
+        target_scale_denominator=scale,
+        tolerance_m=float(tolerance),
+        description=description,
+    )
 
 
 def _polygons(geometry: BaseGeometry | None) -> list[Polygon]:
@@ -147,4 +254,12 @@ def profile_geometry(
     }
 
 
-__all__ = ["MAX_MEAN_SEGMENT_KM", "profile_geometry"]
+__all__ = [
+    "CARTOGRAPHIC_TOLERANCE_MM",
+    "MAX_MEAN_SEGMENT_KM",
+    "PRECISION_POLICIES",
+    "PrecisionLevel",
+    "PrecisionPolicy",
+    "precision_policy",
+    "profile_geometry",
+]

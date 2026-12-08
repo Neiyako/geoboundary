@@ -29,6 +29,9 @@ from geoboundary.models import (
     ReplayCheck,
     ReplayReport,
     ResolveResult,
+    SimplifyDeviation,
+    SimplifyReport,
+    SimplifyStats,
     SourceRegistry,
     UnitMatch,
     UnitRef,
@@ -61,6 +64,9 @@ SCHEMAS = {
     "dataset_manifest": DatasetManifest,
     "fetch_result": FetchResult,
     "export_result": ExportResult,
+    "simplify_stats": SimplifyStats,
+    "simplify_deviation": SimplifyDeviation,
+    "simplify_report": SimplifyReport,
 }
 
 

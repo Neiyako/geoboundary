@@ -1,0 +1,92 @@
+{
+  "additionalProperties": false,
+  "description": "简化前后偏差；距离/面积单位均为米。",
+  "properties": {
+    "hausdorff_m_max": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Hausdorff M Max"
+    },
+    "hausdorff_m_mean": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Hausdorff M Mean"
+    },
+    "symmetric_difference_m2": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Symmetric Difference M2"
+    },
+    "symmetric_difference_ratio": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Symmetric Difference Ratio"
+    },
+    "iou": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Iou"
+    },
+    "area_delta_m2": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Area Delta M2"
+    },
+    "area_delta_ratio": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Area Delta Ratio"
+    }
+  },
+  "title": "SimplifyDeviation",
+  "type": "object"
+}

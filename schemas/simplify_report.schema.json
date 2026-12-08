@@ -1,0 +1,294 @@
+{
+  "$defs": {
+    "SimplifyDeviation": {
+      "additionalProperties": false,
+      "description": "简化前后偏差；距离/面积单位均为米。",
+      "properties": {
+        "hausdorff_m_max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hausdorff M Max"
+        },
+        "hausdorff_m_mean": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hausdorff M Mean"
+        },
+        "symmetric_difference_m2": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Symmetric Difference M2"
+        },
+        "symmetric_difference_ratio": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Symmetric Difference Ratio"
+        },
+        "iou": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Iou"
+        },
+        "area_delta_m2": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Area Delta M2"
+        },
+        "area_delta_ratio": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Area Delta Ratio"
+        }
+      },
+      "title": "SimplifyDeviation",
+      "type": "object"
+    },
+    "SimplifyStats": {
+      "additionalProperties": false,
+      "description": "简化前后的几何统计；面积在报告声明的米制 CRS 下计算。",
+      "properties": {
+        "vertices": {
+          "default": 0,
+          "title": "Vertices",
+          "type": "integer"
+        },
+        "polygons": {
+          "default": 0,
+          "title": "Polygons",
+          "type": "integer"
+        },
+        "holes": {
+          "default": 0,
+          "title": "Holes",
+          "type": "integer"
+        },
+        "area_m2": {
+          "default": 0.0,
+          "title": "Area M2",
+          "type": "number"
+        },
+        "mean_segment_m": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mean Segment M"
+        }
+      },
+      "title": "SimplifyStats",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "精度感知简化的完整证据；输入/输出 SHA-256 与 CRS 选择理由不可省略。",
+  "properties": {
+    "schema_version": {
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "generated_at": {
+      "format": "date-time",
+      "title": "Generated At",
+      "type": "string"
+    },
+    "input_path": {
+      "title": "Input Path",
+      "type": "string"
+    },
+    "input_sha256": {
+      "title": "Input Sha256",
+      "type": "string"
+    },
+    "input_crs": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Input Crs"
+    },
+    "feature_count": {
+      "title": "Feature Count",
+      "type": "integer"
+    },
+    "level": {
+      "title": "Level",
+      "type": "string"
+    },
+    "tolerance_m": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Tolerance M"
+    },
+    "target_scale_denominator": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Target Scale Denominator"
+    },
+    "metric_crs": {
+      "title": "Metric Crs",
+      "type": "string"
+    },
+    "metric_crs_method": {
+      "title": "Metric Crs Method",
+      "type": "string"
+    },
+    "metric_crs_reason": {
+      "title": "Metric Crs Reason",
+      "type": "string"
+    },
+    "method": {
+      "title": "Method",
+      "type": "string"
+    },
+    "coverage_valid": {
+      "title": "Coverage Valid",
+      "type": "boolean"
+    },
+    "repaired_features": {
+      "default": 0,
+      "title": "Repaired Features",
+      "type": "integer"
+    },
+    "rejected_features": {
+      "default": 0,
+      "title": "Rejected Features",
+      "type": "integer"
+    },
+    "before": {
+      "$ref": "#/$defs/SimplifyStats"
+    },
+    "after": {
+      "$ref": "#/$defs/SimplifyStats"
+    },
+    "deviation": {
+      "$ref": "#/$defs/SimplifyDeviation"
+    },
+    "output_path": {
+      "title": "Output Path",
+      "type": "string"
+    },
+    "output_sha256": {
+      "title": "Output Sha256",
+      "type": "string"
+    },
+    "output_crs": {
+      "title": "Output Crs",
+      "type": "string"
+    },
+    "warnings": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
+    },
+    "notes": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+    },
+    "tool_versions": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Tool Versions",
+      "type": "object"
+    }
+  },
+  "required": [
+    "generated_at",
+    "input_path",
+    "input_sha256",
+    "input_crs",
+    "feature_count",
+    "level",
+    "tolerance_m",
+    "target_scale_denominator",
+    "metric_crs",
+    "metric_crs_method",
+    "metric_crs_reason",
+    "method",
+    "coverage_valid",
+    "before",
+    "after",
+    "deviation",
+    "output_path",
+    "output_sha256",
+    "output_crs"
+  ],
+  "title": "SimplifyReport",
+  "type": "object"
+}

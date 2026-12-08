@@ -282,4 +282,14 @@ def _hole_count(geometry: BaseGeometry) -> int:
     return 0
 
 
-__all__ = ["STRATEGY", "normalize_feature_collection", "normalize_geometry"]
+def polygonal_only(geometry: BaseGeometry) -> BaseGeometry:
+    """保留面部件；给简化等下游处理复用，不改变几何边界。"""
+    return _polygonal_only(geometry)
+
+
+__all__ = [
+    "STRATEGY",
+    "normalize_feature_collection",
+    "normalize_geometry",
+    "polygonal_only",
+]

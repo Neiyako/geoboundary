@@ -116,6 +116,7 @@ allow-direct-references = true
 [tool.pytest.ini_options]
 addopts = "--strict-config --strict-markers"
 testpaths = ["tests"]
+pythonpath = ["src"]
 markers = [
     "live: 需要真实网络的验收测试；设置 GEOBOUNDARY_LIVE=1 才运行",
 ]

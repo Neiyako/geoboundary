@@ -231,6 +231,7 @@ class UnitMatch(GeoModel):
     symmetric_difference_m2: float | None = None
     hausdorff_m: float | None = None
     centroid_distance_m: float | None = None
+    area_error_ratio: float | None = None
     status: str = "match"
     evidence: str | None = None
 
@@ -257,6 +258,7 @@ class ComparisonReport(GeoModel):
     boundary_iou: float | None = None
     boundary_symmetric_difference_m2: float | None = None
     boundary_hausdorff_m: float | None = None
+    boundary_area_error_ratio: float | None = None
     min_iou: float = 0.9
     containment_threshold: float = 0.8
     matches: list[UnitMatch] = Field(default_factory=list)
@@ -406,6 +408,7 @@ class FetchResult(GeoModel):
     boundary: BoundaryRecord
     provenance: FetchProvenance
     warnings: list[str] = Field(default_factory=list)
+    crs: str = "EPSG:4326"
 
 
 class LicenseObligations(GeoModel):
@@ -446,6 +449,58 @@ class ExportResult(GeoModel):
     verified: bool = False
 
 
+class SimplifyStats(GeoModel):
+    """简化前后的几何统计；面积在报告声明的米制 CRS 下计算。"""
+
+    vertices: int = 0
+    polygons: int = 0
+    holes: int = 0
+    area_m2: float = 0.0
+    mean_segment_m: float | None = None
+
+
+class SimplifyDeviation(GeoModel):
+    """简化前后偏差；距离/面积单位均为米。"""
+
+    hausdorff_m_max: float | None = None
+    hausdorff_m_mean: float | None = None
+    symmetric_difference_m2: float | None = None
+    symmetric_difference_ratio: float | None = None
+    iou: float | None = None
+    area_delta_m2: float | None = None
+    area_delta_ratio: float | None = None
+
+
+class SimplifyReport(GeoModel):
+    """精度感知简化的完整证据；输入/输出 SHA-256 与 CRS 选择理由不可省略。"""
+
+    schema_version: str = "1.0"
+    generated_at: datetime
+    input_path: str
+    input_sha256: str
+    input_crs: str | None
+    feature_count: int
+    level: str
+    tolerance_m: float | None
+    target_scale_denominator: int | None
+    metric_crs: str
+    metric_crs_method: str
+    metric_crs_reason: str
+    method: str
+    coverage_valid: bool
+    repaired_features: int = 0
+    rejected_features: int = 0
+    before: SimplifyStats
+    after: SimplifyStats
+    deviation: SimplifyDeviation
+    output_path: str
+    output_sha256: str
+    output_crs: str
+    warnings: list[str] = Field(default_factory=list)
+    notes: list[str] = Field(default_factory=list)
+    tool_versions: dict[str, str] = Field(default_factory=dict)
+
+
 __all__ = [
     "BoundaryRecord",
     "BoundarySource",
@@ -479,6 +534,9 @@ __all__ = [
     "ResolveResult",
     "ResolveStatus",
     "SourceRegistry",
+    "SimplifyDeviation",
+    "SimplifyReport",
+    "SimplifyStats",
     "UnitMatch",
     "UnitRef",
     "Verdict",

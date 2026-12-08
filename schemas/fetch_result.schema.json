@@ -396,6 +396,11 @@
       },
       "title": "Warnings",
       "type": "array"
+    },
+    "crs": {
+      "default": "EPSG:4326",
+      "title": "Crs",
+      "type": "string"
     }
   },
   "required": [

@@ -203,8 +203,8 @@ def compare_boundaries(
     geometry_mismatch_count = sum(
         1 for match in matches if match.status == "geometry_mismatch"
     )
-    boundary_iou, boundary_symdiff, boundary_hausdorff = _boundary_metrics(
-        left_units, right_units
+    boundary_iou, boundary_symdiff, boundary_hausdorff, boundary_area_error = (
+        _boundary_metrics(left_units, right_units)
     )
     verdict = _comparison_verdict(
         left_count=len(left_units),
@@ -223,6 +223,14 @@ def compare_boundaries(
         warnings.append(
             f"{geometry_mismatch_count} 个匹配单元的 IoU 低于阈值 {min_iou}"
         )
+    if target == DEFAULT_COMPARISON_CRS:
+        latitude = _mean_abs_latitude(left_data.frame)
+        if latitude is not None and latitude > 50.0:
+            warnings.append(
+                f"数据平均绝对纬度约 {latitude:.1f}°；EPSG:6933 的 Hausdorff/"
+                "质心距离在高纬可能失真，距离敏感场景请显式传 target_crs"
+                "（如局部 UTM）"
+            )
 
     return ComparisonReport(
         generated_at=utc_now(),
@@ -245,6 +253,7 @@ def compare_boundaries(
         boundary_iou=boundary_iou,
         boundary_symmetric_difference_m2=boundary_symdiff,
         boundary_hausdorff_m=boundary_hausdorff,
+        boundary_area_error_ratio=boundary_area_error,
         min_iou=min_iou,
         containment_threshold=containment_threshold,
         matches=matches,
@@ -737,6 +746,7 @@ def _match_payload(
     containment_score: float | None = None,
 ) -> UnitMatch:
     iou, symdiff, hausdorff, centroid = _pair_metrics(left.geometry, right.geometry)
+    area_error = _area_error_ratio(left.geometry, right.geometry)
     status = "match" if iou >= min_iou else "geometry_mismatch"
     evidence_parts = [f"method={method}", f"iou={iou:.6f}"]
     if containment_score is not None:
@@ -757,6 +767,7 @@ def _match_payload(
         symmetric_difference_m2=symdiff,
         hausdorff_m=hausdorff,
         centroid_distance_m=centroid,
+        area_error_ratio=area_error,
         status=status,
         evidence="; ".join(evidence_parts),
     )
@@ -790,13 +801,35 @@ def _pair_metrics(
 def _boundary_metrics(
     left_units: list[_Unit],
     right_units: list[_Unit],
-) -> tuple[float | None, float | None, float | None]:
+) -> tuple[float | None, float | None, float | None, float | None]:
     left_union = _union(left_units)
     right_union = _union(right_units)
     if left_union is None or right_union is None:
-        return None, None, None
+        return None, None, None, None
     iou, symdiff, hausdorff, _ = _pair_metrics(left_union, right_union)
-    return iou, symdiff, hausdorff
+    return iou, symdiff, hausdorff, _area_error_ratio(left_union, right_union)
+
+
+def _area_error_ratio(
+    left: BaseGeometry | None,
+    right: BaseGeometry | None,
+) -> float | None:
+    if left is None or right is None or left.is_empty or left.area == 0:
+        return None
+    delta = abs(float(right.area) - float(left.area)) / float(left.area)
+    return delta if math.isfinite(delta) else None
+
+
+def _mean_abs_latitude(frame: gpd.GeoDataFrame) -> float | None:
+    if frame.crs is None or frame.empty:
+        return None
+    try:
+        bounds = frame.to_crs("EPSG:4326").total_bounds
+    except Exception:
+        return None
+    if len(bounds) != 4 or not all(math.isfinite(value) for value in bounds):
+        return None
+    return (abs(float(bounds[1])) + abs(float(bounds[3]))) / 2.0
 
 
 def _union(units: list[_Unit]) -> BaseGeometry | None:

@@ -21,7 +21,7 @@ GeoBoundary 的文档按“使用 → 接口 → 证据 → 研究”组织。�
 |---|---|
 | [Python API](api.md) | 模型、SDK、数据源适配器、作业与导出 |
 | [数据源](sources.md) | 各来源行为、许可映射与导出门禁 |
-| [精度与合规](precision.md) | 精度方法、5 km 阈值与中国国界实测证据 |
+| [精度与合规](precision.md) | 精度方法、处理精度等级、5 km 阈值与中国国界实测证据 |
 | [可复现性](reproducibility.md) | manifest、lockfile、指纹与离线重放 |
 | [架构](architecture.md) | 模块边界、依赖方向与关键决策 |
 
@@ -31,7 +31,7 @@ GeoBoundary 的文档按“使用 → 接口 → 证据 → 研究”组织。�
 |---|---|
 | [需求与验收](requirements.md) | 项目目标、2026-12-05 发布要求与逐项证据 |
 | [发布记录](worklog.md) | 发布操作、CI 结果与远端清理记录 |
-| [架构决策](architecture/) | ADR-001/002/003 与里程碑验收证据 |
+| [架构决策](architecture/) | ADR-001/002/003、里程碑验收证据、[V3 技术审计](architecture/v3-audit.md) 与 [V3 验收记录](architecture/v3-verification.md) |
 | [研究记录](research/) | 数据源、许可与自然区域研究 |
 
 ## 其他

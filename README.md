@@ -42,8 +42,8 @@ evidence. It is not a GIS engine, data catalog, or mapping platform.
 |---|---|
 | 区域解析 | pycountry、geoBoundaries、wkls、OSM 与自然区域；歧义返回候选，不静默选择 |
 | 多源获取 | geoBoundaries、Natural Earth、wkls、OSM、CGAZ、天地图 |
-| 几何处理 | 反经线拆分、`make_valid` 修复、多部件与内环保留、精度画像 |
-| 质量报告 | GeoQC 全量适配、内置检查回退、覆盖完整性、跨源逐单元对比、离线重放 |
+| 几何处理 | 反经线拆分与 `make_valid`（OSM/wkls 入库路径）；其他来源可用 `simplify --level native` 显式处理；多部件与内环保留、精度画像 |
+| 质量报告 | GeoQC 全量适配、内置检查回退、拓扑一致性（重叠/缝隙/环/重复顶点）、覆盖完整性、跨源逐单元对比、离线重放 |
 | 许可门禁 | 逐条许可、义务并集、未知许可阻断、导出写 `*.license.json` |
 | 异步作业 | SQLite 持久化、进度、取消、重启恢复；终态不可降级 |
 | Agent 表面 | 6 个 MCP 工具、2 个资源、5 个 Skills、部署提示词与协议 |
@@ -108,9 +108,29 @@ uv run geoboundary job <job_id> --wait 60 --json
 # 质量、对比与离线重放
 uv run geoboundary validate <dataset_path> --reference <reference_path> --json
 
+# 按精度等级简化，并写出前后偏差报告
+uv run geoboundary simplify <dataset_path> --level high --output simplified.geojson
+
 # 许可门禁通过后导出
 uv run geoboundary export <dataset_path> sen.gpkg --format gpkg --json
 ```
+
+### 精度等级与简化
+
+`simplify` 提供四个**处理**精度等级（不是数据源精度承诺）：
+
+| 等级 | 目标比例尺 | 简化参数 | 用途 |
+|---|---:|---:|---|
+| `low` | 1:500 万 | 1000 m | 快速预览 |
+| `medium` | 1:100 万 | 200 m | 一般地图展示 |
+| `high` | 1:25 万 | 50 m | 科研分析与详细制图 |
+| `native` | — | 不简化 | 保留原始几何 |
+
+简化参数按 0.2 mm × 比例尺分母换算，也可用 `--tolerance-m` 显式指定。它是简化参数，
+不是最大位移保证；报告中的 Hausdorff 才是实际最大偏移。多要素优先用
+`coverage_simplify` 保持共享边界；简化后若部件/内环减少则保留原几何并计数。
+报告给出米制 CRS 选择理由、前后统计、Hausdorff、对称差、IoU 与面积误差。
+详见 [docs/precision.md](docs/precision.md)。
 
 ### Python SDK
 

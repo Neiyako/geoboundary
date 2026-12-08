@@ -55,6 +55,32 @@ def test_compare_reports_geometry_mismatch_metrics():
     assert report.verdict is Verdict.PASSED_WITH_WARNINGS
 
 
+def test_compare_reports_area_error_ratio():
+    left = _frame(["Alpha"], [_square(0)])
+    right = _frame(["Alpha"], [affinity.scale(_square(0), 1.1, 1.1, origin=(0, 0))])
+
+    report = compare_boundaries(left, right, min_iou=0.9)
+
+    match = report.matches[0]
+    assert match.area_error_ratio == pytest.approx(0.21, rel=1e-3)
+    assert report.boundary_area_error_ratio == pytest.approx(0.21, rel=1e-3)
+
+
+def test_compare_warns_when_distance_metrics_are_high_latitude():
+    left = _frame(
+        ["Alpha"],
+        [Polygon([(0, 70), (1, 70), (1, 71), (0, 71)])],
+    )
+    right = _frame(
+        ["Alpha"],
+        [Polygon([(0.1, 70), (1.1, 70), (1.1, 71), (0.1, 71)])],
+    )
+
+    report = compare_boundaries(left, right)
+
+    assert any("高纬" in warning for warning in report.warnings)
+
+
 def test_compare_uses_containment_when_names_differ():
     left = _frame(["Alpha"], [_square(0)])
     right = _frame(["Zone One"], [affinity.translate(_square(0), 0.05)])

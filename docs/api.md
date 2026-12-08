@@ -1,6 +1,6 @@
 # Python API
 
-包版本：`geoboundary.__version__ == "0.5.0"`。模型均为 Pydantic v2：`extra="forbid"`、`frozen=True`；跨模块传递时用 `model_dump(mode="json")`。
+包版本：`geoboundary.__version__ == "0.6.0"`。模型均为 Pydantic v2：`extra="forbid"`、`frozen=True`；跨模块传递时用 `model_dump(mode="json")`。
 
 包级导出（`src/geoboundary/__init__.py`）：
 
@@ -38,7 +38,7 @@ SDK 已实现于 `src/geoboundary/sdk.py`；本节末尾记录其完整接口。
 | `FetchProvenance` | 获取溯源 | `retrieved_at`、`release`、`snapshot_id`、`source_url`、`download_url`、`sha256`、`tool_version`、`parameters` |
 | `RepairRecord` | 单条几何修复证据 | `feature_index`、`method`、`original_sha256`、`repaired_sha256`、`geometry_type_before/after`、`area_before_m2`、`area_after_m2`、`area_delta_m2`、`area_delta_ratio`、`changed` |
 | `GeometryProfile` | 几何处理计数 | `strategy`、`features`、`parts`、`holes`、`invalid_before/after`、`empty_before/after`、`antimeridian_fixed`、`make_valid_applied`、`repair_count`、`repairs`、`notes` |
-| `FetchResult` | 获取结果 | `dataset_path`、`manifest_path`、`dataset_id`、`boundary`、`provenance`、`warnings` |
+| `FetchResult` | 获取结果 | `dataset_path`、`manifest_path`、`dataset_id`、`boundary`、`provenance`、`warnings`、`crs`（默认 `EPSG:4326`） |
 
 ### 1.3 质量、对比与覆盖
 
@@ -49,8 +49,8 @@ SDK 已实现于 `src/geoboundary/sdk.py`；本节末尾记录其完整接口。
 | `QualityCategoryScore` | 分类得分 | `category`、`score`、`issue_count` |
 | `QualityReport` | 质量报告 | `schema_version`、`dataset_path`、`backend`、`generated_at`、`checks`、`verdict`、`summary`、`dataset_fingerprint`、`geoqc_schema_version`、`quality_score`、`category_scores`、`issues`、`repairs`、`coverage`、`comparison`、`replay` |
 | `UnitRef` | 单元引用 | `name`、`unit_id`、`index`、`bbox` |
-| `UnitMatch` | 逐单元匹配 | `left_index`、`right_index`、`left_name`、`right_name`、`left_id`、`right_id`、`match_method`、`iou`、`symmetric_difference_m2`、`hausdorff_m`、`centroid_distance_m`、`status`、`evidence` |
-| `ComparisonReport` | 跨源对比 | 路径/名称/来源/CRS、要素数、`matched_count`、`left_only_count`、`right_only_count`、`geometry_mismatch_count`、整体 `boundary_iou`、对称差、Hausdorff、`matches`、`left_only`、`right_only`、`verdict`、`warnings` |
+| `UnitMatch` | 逐单元匹配 | `left_index`、`right_index`、`left_name`、`right_name`、`left_id`、`right_id`、`match_method`、`iou`、`symmetric_difference_m2`、`hausdorff_m`、`centroid_distance_m`、`area_error_ratio`、`status`、`evidence` |
+| `ComparisonReport` | 跨源对比 | 路径/名称/来源/CRS、要素数、`matched_count`、`left_only_count`、`right_only_count`、`geometry_mismatch_count`、整体 `boundary_iou`、对称差、Hausdorff、面积误差比、`matches`、`left_only`、`right_only`、`verdict`、`warnings` |
 | `CoverageReport` | 覆盖完整性 | `actual_path`、`expected_path`、`expected_source`、`actual_count`、`expected_count`、`matched_count`、`missing`、`extra`、`geometry_mismatches`、`verdict`、`warnings`、`evidence` |
 | `ReplayCheck` | 单项重放检查 | `check_id`、`status`、`message`、`expected`、`actual`、`evidence` |
 | `ReplayReport` | 离线重放 | `dataset_path`、`lockfile_path`、`manifest_path`、`status`、`manifest_sha256`、`expected_manifest_sha256`、`dataset_fingerprint`、`expected_dataset_fingerprint`、`checks`、`differences`、`warnings` |
@@ -72,6 +72,9 @@ SDK 已实现于 `src/geoboundary/sdk.py`；本节末尾记录其完整接口。
 | `LicenseSummary` | 许可摘要 | `licenses`、`obligations`、`unknown`、`blocked`、`block_reasons`、`warnings` |
 | `ExportLayer` | 导出图层 | `name`、`source_dataset`、`feature_count`、`crs` |
 | `ExportResult` | 导出结果 | `output_path`、`format`、`layers`、`feature_count`、`crs`、`license_summary`、`license_summary_path`、`warnings`、`verified` |
+| `SimplifyStats` | 简化前后几何统计 | `vertices`、`polygons`、`holes`、`area_m2`、`mean_segment_m` |
+| `SimplifyDeviation` | 简化偏差 | `hausdorff_m_max`、`hausdorff_m_mean`、`symmetric_difference_m2`、`symmetric_difference_ratio`、`iou`、`area_delta_m2`、`area_delta_ratio` |
+| `SimplifyReport` | 简化证据 | 输入/输出路径与 SHA-256、CRS、等级/容差、`metric_crs` 选择理由、方法、前后统计、偏差、warnings |
 
 辅助函数：
 
@@ -242,6 +245,30 @@ def normalize_geometry(
 
 策略固定为 `antimeridian.fix_geojson`（仅拆分跨 180° 的环）+ `shapely.make_valid`（仅在无效时）；多部件不合并、内环不填充。修复记录上限 `MAX_REPAIR_RECORDS = 100`，超出只计数并显式提示。
 
+### 4.1 精度等级与简化
+
+```python
+from geoboundary.precision import PrecisionLevel, precision_policy
+from geoboundary.simplify import simplify_dataset
+
+policy = precision_policy("high")           # tolerance_m=50
+policy = precision_policy("high", tolerance_m=12.5)
+policy = precision_policy("high", target_scale_denominator=100_000)
+
+report = simplify_dataset(
+    "path/to/boundary.geojson",
+    level="high",
+    output_path="simplified.geojson",
+    report_path="simplified.simplify.json",
+)
+```
+
+`simplify_dataset` 返回 `SimplifyReport`（`geoboundary.models`）：输入/输出 SHA-256、
+`metric_crs` 选择方法与理由、简化方法、coverage 是否有效、修复/拒绝要素数、前后
+`SimplifyStats`、`SimplifyDeviation`（Hausdorff/对称差/IoU/面积差）与 warnings。
+`level="native"` 不简化也不修复；其他等级在米制 CRS 下简化，GeoJSON 输出固定 4326。
+新增模型：`SimplifyStats`、`SimplifyDeviation`、`SimplifyReport`。
+
 ## 5. 质量、验收、对比与覆盖
 
 ```python
@@ -253,6 +280,11 @@ def validate_dataset(
 ```
 
 `dataset_path` 可为文件或目录。目录会优先读取 `manifest.layers[].path`；否则在目录中找唯一的 `*.geojson` / `*.gpkg` / `*.parquet`，多个候选时抛 `invalid_input`。GeoQC 缺失或失败时回退内置检查；`backend` 为 `geoqc` / `builtin` / `builtin+fallback`。
+
+未显式传 `profile` 时使用行政边界默认配置：GeoQC 启用 `no_overlap`（ERROR）；无论 GeoQC 是否可用，都会追加
+`geometry.rings`、`geometry.duplicate_vertices`、`geometry.degenerate`、
+`geometry.duplicate_geometries`、`geometry.reprojected_valid`，并在米制 CRS 下报告
+`topology.gaps`（WARN，面积与位置）。GeoQC 的“未选择检查”不计为证据缺口。
 
 ```python
 from geoboundary.assess import assess_dataset

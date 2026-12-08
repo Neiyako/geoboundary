@@ -103,6 +103,18 @@
           "default": null,
           "title": "Centroid Distance M"
         },
+        "area_error_ratio": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Area Error Ratio"
+        },
         "status": {
           "default": "match",
           "title": "Status",
@@ -351,6 +363,18 @@
       ],
       "default": null,
       "title": "Boundary Hausdorff M"
+    },
+    "boundary_area_error_ratio": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Boundary Area Error Ratio"
     },
     "min_iou": {
       "default": 0.9,

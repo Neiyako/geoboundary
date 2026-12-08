@@ -65,3 +65,10 @@ jobs:
         run: uv run python scripts/license_audit.py --strict
       - name: Dependency vulnerability audit
         run: uv run --with pip-audit pip-audit --skip-editable
+      - name: Geospatial accuracy benchmark
+        run: uv run python benchmarks/bench_accuracy.py --json benchmarks/out/accuracy.json --markdown benchmarks/out/accuracy.md
+      - name: Upload accuracy report
+        uses: actions/upload-artifact@v4
+        with:
+          name: geoboundary-accuracy
+          path: benchmarks/out/

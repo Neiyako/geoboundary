@@ -1,0 +1,40 @@
+{
+  "additionalProperties": false,
+  "description": "简化前后的几何统计；面积在报告声明的米制 CRS 下计算。",
+  "properties": {
+    "vertices": {
+      "default": 0,
+      "title": "Vertices",
+      "type": "integer"
+    },
+    "polygons": {
+      "default": 0,
+      "title": "Polygons",
+      "type": "integer"
+    },
+    "holes": {
+      "default": 0,
+      "title": "Holes",
+      "type": "integer"
+    },
+    "area_m2": {
+      "default": 0.0,
+      "title": "Area M2",
+      "type": "number"
+    },
+    "mean_segment_m": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Mean Segment M"
+    }
+  },
+  "title": "SimplifyStats",
+  "type": "object"
+}
