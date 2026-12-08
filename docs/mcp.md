@@ -186,9 +186,11 @@
 - `replay=true` 但缺 lockfile：报告 `replay.status="insufficient_evidence"`，`replay.checks[].check_id="lockfile.present"` 为 `not_run`；这不是工具错误。
 - 质量后端：优先 GeoQC（文件级 `audit_dataset`，失败回退 `audit_geodataframe`）；未安装或都失败时回退内置检查，`backend` 为 `builtin` / `builtin+fallback`。
 - 未传 `profile` 时使用行政边界默认配置：GeoQC `no_overlap`（ERROR）+ 内置
-  `geometry.rings`、`geometry.duplicate_vertices`、`geometry.degenerate`、
-  `geometry.duplicate_geometries`、`geometry.reprojected_valid`、`topology.gaps`（WARN）。
-  GeoQC 的 “Check not selected” 不会把 verdict 压成 `insufficient_evidence`。
+  `geometry.duplicate_vertices`、`geometry.degenerate`、
+  `geometry.duplicate_geometries`、`geometry.reprojected_valid`、`features.count`、`topology.gaps`（WARN）。
+  GeoQC 的配置范围跳过（未选择检查、未配置属性/空间规则）不会把 verdict 压成
+  `insufficient_evidence`，但记录在 `geoqc.scope`；多图层数据集追加 `dataset.layers`
+  并返回 `insufficient_evidence`。
 
 返回：
 

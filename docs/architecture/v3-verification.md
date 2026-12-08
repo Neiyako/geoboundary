@@ -31,9 +31,12 @@
 ## 3. 质量验证行为变化（本地实测）
 
 `validate_dataset` 在未传 profile 时使用行政边界默认配置：GeoQC `no_overlap`（ERROR）+
-内置 `geometry.rings`、`geometry.duplicate_vertices`、`geometry.degenerate`、
-`geometry.duplicate_geometries`、`geometry.reprojected_valid`、`topology.gaps`（WARN）。
-GeoQC 的 “Check not selected” 不再计入证据缺口。
+内置 `geometry.duplicate_vertices`、`geometry.degenerate`、
+`geometry.duplicate_geometries`、`geometry.reprojected_valid`、`features.count`、
+`topology.gaps`（WARN）。无效面不参与 union/intersection，数量写入
+`observed.excluded_invalid_features`；GeoQC 的配置范围跳过记录在 `geoqc.scope`，
+不再计入证据缺口；多图层数据集追加 `dataset.layers`（NOT_RUN）并返回
+`insufficient_evidence`。环闭合由读取器保证，不作为独立检查。
 
 | Fixture | 改动前 verdict | 改动后 verdict | 关键证据 |
 |---|---|---|---|
@@ -89,11 +92,11 @@ GeoQC 的 “Check not selected” 不再计入证据缺口。
 |---|---|
 | `uv run ruff check .` | PASS |
 | `uv run mypy src` | PASS（34 source files） |
-| `uv run pytest -q -rs` | PASS（401 passed, 5 skipped） |
-| `uv run python scripts/check_schemas.py` | PASS（29 schemas） |
+| `uv run pytest -q -rs` | PASS（420 passed, 5 skipped） |
+| `uv run python scripts/check_schemas.py` | PASS（30 schemas） |
 | `uv run python scripts/check_skills.py` | PASS（5 skills, 6 tools） |
 | `uv run python scripts/license_audit.py` | PASS（12 packages；wkls/osmnx 未安装为 NOT_RUN） |
-| `uv build` | PASS（wheel 151,767 B；sdist 1,470,960 B） |
+| `uv build` | PASS（wheel 156,792 B；sdist 1,478,363 B） |
 | `uv run python scripts/check_artifacts.py dist` | PASS（2 archives，无数据集/测试） |
 
 未运行（`NOT_RUN`）：
@@ -118,3 +121,29 @@ GeoQC 的 “Check not selected” 不再计入证据缺口。
    自动获得拓扑检查、`fetch_boundary` 结果新增 `crs` 字段。
 7. 真实参考精度基准需要本地权威数据（官方 SHP / geoBoundaries full / Natural Earth 10m），
    仓库不提交运行时数据集；`NOT_RUN` 不得写成通过。
+
+## 8. 对抗性审查修复（2026-12-08）
+
+首轮提交后运行独立对抗性审查（8 个 agent，18 项发现，5 项经独立复核 CONFIRMED）。
+已修复并补回归测试：
+
+- `validate_dataset` 遇到无效面不再抛裸 GEOS 异常：无效面从 union/intersection 排除
+  并在 observed 中计数；拓扑计算异常转为 NOT_RUN 证据。
+- 空数据集在 GeoQC 后端不再 `passed_with_warnings`：`features.count` 对所有后端生效，
+  空数据 FAILED；点/线数据的面检查返回 NOT_RUN，不再假 PASS。
+- 多图层 manifest / 多图层 GPKG 追加 `dataset.layers`（NOT_RUN，列出未审计图层），
+  结论为 `insufficient_evidence`；`simplify` 对多图层 manifest 直接拒绝。
+- `simplify` 报告路径不得等于输入/输出（`report_path_conflict`），输出不得等于输入
+  （`output_path_conflict`），已有报告默认需 `--overwrite`；拒绝 NaN/inf 容差、
+  负比例尺、空/非面几何。
+- 偏差测量失败不再写成 0：`SimplifyDeviation.failed_features/measured_features`
+  记录覆盖范围，失败时对称差/IoU 置空；新增 `SimplifyCoverage` 记录简化前后
+  重叠/缝隙面积，共享弧破坏写 warning。
+- CRS：自动选择校验 WGS84 范围；UTM 按 80°S–84°N 有效范围判断；反经线按真实顶点
+  跳变检测；仅等积/局部米制投影可自动沿用（Web Mercator 不再复用）。
+- Shapefile 输入/输出 SHA-256 合并 `.shp/.shx/.dbf/.prj/.cpg` 侧车。
+- 精度基准直接读取 `UnitMatch.area_error_ratio`/`symmetric_difference_m2` 等被测字段，
+  并回读岛屿/内环输出文件计数。
+
+修复后门禁：`ruff` PASS、`mypy` PASS（34 files）、`pytest` 420 passed / 5 skipped、
+`schema` 30 PASS、精度基准 6 PASS / 0 FAIL / 1 NOT_RUN。

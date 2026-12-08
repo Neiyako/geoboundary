@@ -85,6 +85,16 @@
       ],
       "default": null,
       "title": "Area Delta Ratio"
+    },
+    "measured_features": {
+      "default": 0,
+      "title": "Measured Features",
+      "type": "integer"
+    },
+    "failed_features": {
+      "default": 0,
+      "title": "Failed Features",
+      "type": "integer"
     }
   },
   "title": "SimplifyDeviation",

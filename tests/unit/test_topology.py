@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import geopandas as gpd
-from shapely.geometry import Polygon
+from shapely.geometry import Point, Polygon
 
 from geoboundary.models import CheckStatus
 from geoboundary.topology import coverage_checks, reprojection_check, structural_checks
@@ -26,10 +26,18 @@ def _status(checks, check_id: str) -> CheckStatus:
 def test_structural_checks_pass_clean_square():
     checks = structural_checks(_frame([_square(0)]))
 
-    assert _status(checks, "geometry.rings") is CheckStatus.PASS
     assert _status(checks, "geometry.duplicate_vertices") is CheckStatus.PASS
     assert _status(checks, "geometry.degenerate") is CheckStatus.PASS
     assert _status(checks, "geometry.duplicate_geometries") is CheckStatus.PASS
+
+
+def test_polygon_only_checks_are_not_run_for_point_data():
+    frame = gpd.GeoDataFrame({"name": ["point"]}, geometry=[Point(0, 0)], crs="EPSG:4326")
+
+    checks = structural_checks(frame)
+
+    assert _status(checks, "geometry.duplicate_vertices") is CheckStatus.NOT_RUN
+    assert _status(checks, "geometry.degenerate") is CheckStatus.NOT_RUN
 
 
 def test_duplicate_vertices_are_reported_as_warning():
@@ -85,3 +93,23 @@ def test_reprojection_check_uses_metric_crs():
 
     assert check.status is CheckStatus.PASS
     assert str(check.observed["metric_crs"]).startswith("EPSG:326")
+
+
+def test_coverage_checks_exclude_invalid_geometry_without_crashing():
+    bowtie = Polygon([(0, 0), (1, 1), (1, 0), (0, 1), (0, 0)])
+    checks = coverage_checks(_frame([bowtie, _square(2)]))
+    overlap = next(item for item in checks if item.check_id == "topology.overlaps")
+
+    assert overlap.status is not CheckStatus.FAIL
+    assert overlap.observed["excluded_invalid_features"] == [0]
+
+
+def test_coverage_checks_are_not_run_without_polygons():
+    frame = gpd.GeoDataFrame({"name": ["p"]}, geometry=[Point(0, 0)], crs="EPSG:4326")
+
+    checks = coverage_checks(frame)
+
+    assert [check.status for check in checks] == [
+        CheckStatus.NOT_RUN,
+        CheckStatus.NOT_RUN,
+    ]

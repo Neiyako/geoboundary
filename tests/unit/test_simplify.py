@@ -5,11 +5,11 @@ from pathlib import Path
 
 import geopandas as gpd
 import pytest
-from shapely.geometry import MultiPolygon, Polygon
+from shapely.geometry import MultiPolygon, Point, Polygon
 
 from geoboundary.errors import ExportError, ValidationInputError
 from geoboundary.precision import PrecisionLevel, precision_policy
-from geoboundary.simplify import simplify_dataset
+from geoboundary.simplify import dataset_sha256, simplify_dataset
 
 
 def _write(frame: gpd.GeoDataFrame, path: Path) -> Path:
@@ -141,7 +141,9 @@ def test_native_keeps_invalid_geometry_without_repair(tmp_path):
     assert report.method == "native"
     assert report.repaired_features == 0
     assert report.before.vertices == report.after.vertices
-    assert report.deviation.hausdorff_m_max == 0.0
+    assert report.deviation.hausdorff_m_max is None
+    assert report.deviation.symmetric_difference_m2 is None
+    assert report.deviation.failed_features == 1
     assert any("无效几何" in warning for warning in report.warnings)
 
 
@@ -165,3 +167,105 @@ def test_existing_output_requires_overwrite(tmp_path):
 
     with pytest.raises(ExportError):
         simplify_dataset(source, level="high", output_path=output)
+
+
+def test_non_finite_tolerance_is_rejected(tmp_path):
+    source = _write(
+        gpd.GeoDataFrame({"name": ["a"]}, geometry=[_square(0)], crs="EPSG:4326"),
+        tmp_path / "a.geojson",
+    )
+
+    for value in (float("nan"), float("inf")):
+        with pytest.raises(ValidationInputError):
+            simplify_dataset(
+                source,
+                level="high",
+                tolerance_m=value,
+                output_path=tmp_path / "out.geojson",
+            )
+
+
+def test_negative_target_scale_is_rejected_with_explicit_tolerance():
+    with pytest.raises(ValidationInputError):
+        precision_policy("high", tolerance_m=10.0, target_scale_denominator=-500)
+
+
+def test_output_path_cannot_overwrite_input(tmp_path):
+    source = _write(
+        gpd.GeoDataFrame({"name": ["a"]}, geometry=[_square(0)], crs="EPSG:4326"),
+        tmp_path / "a.geojson",
+    )
+
+    with pytest.raises(ExportError) as exc:
+        simplify_dataset(source, level="high", output_path=source)
+
+    assert exc.value.code == "output_path_conflict"
+
+
+def test_report_path_cannot_clobber_input_or_output(tmp_path):
+    source = _write(
+        gpd.GeoDataFrame({"name": ["a"]}, geometry=[_square(0)], crs="EPSG:4326"),
+        tmp_path / "a.geojson",
+    )
+    output = tmp_path / "out.geojson"
+
+    with pytest.raises(ExportError) as exc:
+        simplify_dataset(
+            source, level="high", output_path=output, report_path=source
+        )
+    assert exc.value.code == "report_path_conflict"
+
+    with pytest.raises(ExportError) as exc:
+        simplify_dataset(
+            source, level="high", output_path=output, report_path=output
+        )
+    assert exc.value.code == "report_path_conflict"
+
+
+def test_mixed_geometry_is_rejected(tmp_path):
+    source = _write(
+        gpd.GeoDataFrame(
+            {"name": ["polygon", "point"]},
+            geometry=[_square(0), Point(5, 5)],
+            crs="EPSG:4326",
+        ),
+        tmp_path / "mixed.geojson",
+    )
+
+    with pytest.raises(ValidationInputError):
+        simplify_dataset(source, level="high", output_path=tmp_path / "out.geojson")
+
+
+def test_topology_snapshot_records_clean_adjacent_units(tmp_path):
+    source = _write(
+        gpd.GeoDataFrame(
+            {"name": ["left", "right"]},
+            geometry=[_square(0), _square(1)],
+            crs="EPSG:4326",
+        ),
+        tmp_path / "adjacent.geojson",
+    )
+
+    report = simplify_dataset(
+        source, level="high", output_path=tmp_path / "out.geojson"
+    )
+
+    assert report.topology is not None
+    assert report.topology.overlap_area_m2_before == pytest.approx(0.0)
+    assert report.topology.overlap_pairs_before == 0
+    assert report.topology.overlap_area_m2_after == pytest.approx(0.0)
+
+
+def test_shapefile_provenance_covers_sidecar_files(tmp_path):
+    source = tmp_path / "in.shp"
+    gpd.GeoDataFrame(
+        {"name": ["a"]}, geometry=[_square(0)], crs="EPSG:4326"
+    ).to_file(source, driver="ESRI Shapefile", index=False)
+    output = tmp_path / "out.shp"
+
+    report = simplify_dataset(source, level="high", output_path=output)
+
+    assert dataset_sha256(output) == report.output_sha256
+    dbf = output.with_suffix(".dbf")
+    dbf.write_bytes(dbf.read_bytes() + b"\0")
+    assert dataset_sha256(output) != report.output_sha256

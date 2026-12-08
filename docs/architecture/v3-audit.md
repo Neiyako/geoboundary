@@ -118,7 +118,8 @@
 
 1. **拓扑验证**：为行政边界数据集配置默认 GeoQC 拓扑规则（`no_overlap` ERROR、
    `no_duplicate` WARN、`no_gap` WARN），过滤“未选择检查”的伪 skipped；
-   增加内置结构检查（环闭合、重复顶点、退化面、重投影后有效性），GeoQC 缺失时
+   增加内置结构检查（重复顶点、退化面、重投影后有效性；环闭合由读取器保证，
+   不再单独检查），GeoQC 缺失时
    回退计算重叠/缝隙。
 2. **精度等级与简化**：新增 `crs.py`（米制 CRS 选择与理由）、`simplify.py`
    （`native/low/medium/high`，显式容差、`coverage_simplify` 共享弧、前后偏差、

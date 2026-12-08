@@ -73,8 +73,9 @@ SDK 已实现于 `src/geoboundary/sdk.py`；本节末尾记录其完整接口。
 | `ExportLayer` | 导出图层 | `name`、`source_dataset`、`feature_count`、`crs` |
 | `ExportResult` | 导出结果 | `output_path`、`format`、`layers`、`feature_count`、`crs`、`license_summary`、`license_summary_path`、`warnings`、`verified` |
 | `SimplifyStats` | 简化前后几何统计 | `vertices`、`polygons`、`holes`、`area_m2`、`mean_segment_m` |
-| `SimplifyDeviation` | 简化偏差 | `hausdorff_m_max`、`hausdorff_m_mean`、`symmetric_difference_m2`、`symmetric_difference_ratio`、`iou`、`area_delta_m2`、`area_delta_ratio` |
-| `SimplifyReport` | 简化证据 | 输入/输出路径与 SHA-256、CRS、等级/容差、`metric_crs` 选择理由、方法、前后统计、偏差、warnings |
+| `SimplifyDeviation` | 简化偏差 | `hausdorff_m_max`、`hausdorff_m_mean`、`symmetric_difference_m2`、`symmetric_difference_ratio`、`iou`、`area_delta_m2`、`area_delta_ratio`、`measured_features`、`failed_features` |
+| `SimplifyCoverage` | 简化前后拓扑 | `overlap_area_m2_before/after`、`gap_area_m2_before/after`、`overlap_pairs_before/after` |
+| `SimplifyReport` | 简化证据 | 输入/输出路径与 SHA-256、CRS、等级/容差、`metric_crs` 选择理由、方法、前后统计、偏差、拓扑、warnings |
 
 辅助函数：
 
@@ -263,11 +264,15 @@ report = simplify_dataset(
 )
 ```
 
-`simplify_dataset` 返回 `SimplifyReport`（`geoboundary.models`）：输入/输出 SHA-256、
-`metric_crs` 选择方法与理由、简化方法、coverage 是否有效、修复/拒绝要素数、前后
-`SimplifyStats`、`SimplifyDeviation`（Hausdorff/对称差/IoU/面积差）与 warnings。
+`simplify_dataset` 返回 `SimplifyReport`（`geoboundary.models`）：输入/输出 SHA-256
+（Shapefile 合并 `.shp/.shx/.dbf/.prj/.cpg` 侧车）、`metric_crs` 选择方法与理由、
+简化方法、coverage 是否有效、修复/拒绝要素数、前后 `SimplifyStats`、
+`SimplifyDeviation`（Hausdorff/对称差/IoU/面积差，含成功/失败要素数）、
+`SimplifyCoverage`（简化前后重叠/缝隙面积，用于发现共享弧破坏）与 warnings。
 `level="native"` 不简化也不修复；其他等级在米制 CRS 下简化，GeoJSON 输出固定 4326。
-新增模型：`SimplifyStats`、`SimplifyDeviation`、`SimplifyReport`。
+输出/报告路径不得与输入相同；报告默认不覆盖已有文件。输入只接受
+Polygon/MultiPolygon，混合几何或空几何抛 `invalid_input`。
+新增模型：`SimplifyStats`、`SimplifyDeviation`、`SimplifyCoverage`、`SimplifyReport`。
 
 ## 5. 质量、验收、对比与覆盖
 
@@ -282,9 +287,12 @@ def validate_dataset(
 `dataset_path` 可为文件或目录。目录会优先读取 `manifest.layers[].path`；否则在目录中找唯一的 `*.geojson` / `*.gpkg` / `*.parquet`，多个候选时抛 `invalid_input`。GeoQC 缺失或失败时回退内置检查；`backend` 为 `geoqc` / `builtin` / `builtin+fallback`。
 
 未显式传 `profile` 时使用行政边界默认配置：GeoQC 启用 `no_overlap`（ERROR）；无论 GeoQC 是否可用，都会追加
-`geometry.rings`、`geometry.duplicate_vertices`、`geometry.degenerate`、
-`geometry.duplicate_geometries`、`geometry.reprojected_valid`，并在米制 CRS 下报告
-`topology.gaps`（WARN，面积与位置）。GeoQC 的“未选择检查”不计为证据缺口。
+`geometry.duplicate_vertices`、`geometry.degenerate`、
+`geometry.duplicate_geometries`、`geometry.reprojected_valid`、`features.count`，并在米制 CRS 下报告
+`topology.gaps`（WARN，面积与位置）。无效面不参与 union/intersection，数量写入检查的
+`observed.excluded_invalid_features`；GeoQC 的配置范围跳过（未选择、未配置属性/空间规则）
+不计为证据缺口，但会记录在 `geoqc.scope`。数据集含多个声明图层时，追加
+`dataset.layers`（NOT_RUN）列出未审计图层，结论为 `insufficient_evidence`。
 
 ```python
 from geoboundary.assess import assess_dataset

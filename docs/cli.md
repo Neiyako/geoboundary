@@ -174,9 +174,13 @@ geoboundary simplify PATH [OPTIONS]
   `simplify(preserve_topology=True)`，并在报告的 `warnings` 中说明。
 - 简化后若某要素的部件数/内环数减少、为空或无效，保留原几何并计入 `rejected_features`；
   绝不静默丢弃岛屿或填充孔洞。
+- 输入只接受 Polygon/MultiPolygon；空几何或混合几何类型直接报 `invalid_input`，不写输出。
 - `native` 保留原始几何（包括无效几何，只写 warning），不做 `make_valid`。
-- 报告包含输入/输出 SHA-256、`metric_crs` 选择理由、前后顶点/面/内环/面积/平均段长，
-  以及 Hausdorff、对称差、IoU、面积误差；GeoJSON 输出按 RFC 7946 转为 EPSG:4326。
+- 报告包含输入/输出 SHA-256（Shapefile 合并侧车）、`metric_crs` 选择理由、前后
+  顶点/面/内环/面积/平均段长，以及 Hausdorff、对称差、IoU、面积误差与简化前后
+  重叠/缝隙面积；GeoJSON 输出按 RFC 7946 转为 EPSG:4326。
+- 输出路径不得等于输入；`--report` 不得等于输入或输出；已存在的报告默认需要
+  `--overwrite`。容差必须是有限正数。
 - 退出码：成功 0；输入/输出错误 1；不存在“部分成功”。
 
 ## 7. `export`

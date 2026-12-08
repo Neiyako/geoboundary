@@ -10,17 +10,21 @@
 ### Added
 
 - 拓扑验证：行政边界默认质量配置启用 `no_overlap`；新增内置检查
-  `geometry.rings`、`geometry.duplicate_vertices`、`geometry.degenerate`、
-  `geometry.duplicate_geometries`、`geometry.reprojected_valid`、`topology.gaps`
-  （缝隙按 WARN 报告面积与位置）。`validate` 不再因未配置的 GeoQC 检查恒为
-  `insufficient_evidence`；CHN fixture 由“证据不足”变为“通过但有精度警告”，
+  `geometry.duplicate_vertices`、`geometry.degenerate`、
+  `geometry.duplicate_geometries`、`geometry.reprojected_valid`、`features.count`、
+  `topology.gaps`（缝隙按 WARN 报告面积与位置）。无效面不参与 union/intersection，
+  数量写入 `observed.excluded_invalid_features`。`validate` 不再因未配置的 GeoQC
+  检查恒为 `insufficient_evidence`；CHN fixture 由“证据不足”变为“通过但有精度警告”，
   FRA fixture 报出 2 处被包围缝隙（12.85 km² 与 0.075 km²）。
 - 精度感知简化 `geoboundary simplify`：`low/medium/high/native` 四级，
   容差按 0.2 mm × 目标比例尺换算或显式指定；多要素优先 `coverage_simplify`
-  保持共享弧；部件/内环减少时保留原几何并计数；报告含输入/输出 SHA-256、
-  米制 CRS 选择理由、前后统计、Hausdorff、对称差、IoU 与面积误差。
+  保持共享弧；部件/内环减少时保留原几何并计数；报告含输入/输出 SHA-256
+  （Shapefile 合并侧车）、米制 CRS 选择理由、前后统计、Hausdorff、对称差、IoU、
+  面积误差与简化前后重叠/缝隙面积（`SimplifyCoverage`），共享弧被破坏时写 warning。
 - `crs.py`：统一米制 CRS 选择（UTM / 局部 LAEA / 极区 EASE-Grid / EPSG:6933），
-  选择理由写入简化报告；显式 CRS 必须是米制投影。
+  选择理由写入简化报告；显式 CRS 必须是米制投影。自动选择校验 WGS84 经纬度范围
+  （越界抛 `invalid_input`），UTM 按 80°S–84°N 有效范围判断，反经线按真实顶点
+  跳变检测；自动复用的输入投影仅限等积/局部米制，Web Mercator 不再直接用于测量。
 - 跨源对比新增面积相对误差：`UnitMatch.area_error_ratio` 与
   `ComparisonReport.boundary_area_error_ratio`；`FetchResult` 新增 `crs`（默认 EPSG:4326），
   agent 不必再从 manifest 推断交换投影。
@@ -32,6 +36,16 @@
 
 ### Fixed
 
+- V3 对抗性审查修复：`validate` 在无效几何上不再抛裸 GEOS 异常，改为排除无效面并
+  返回完整质量报告；空数据集在 GeoQC 后端不再假通过（`features.count` FAIL）；
+  多图层 manifest/GPKG 追加 `dataset.layers`（NOT_RUN）并给出 `insufficient_evidence`；
+  GeoQC 配置范围跳过记录在 `geoqc.scope`，不再把预设 profile 压成证据不足。
+- `simplify`：报告路径不得与输入/输出相同，输出不得覆盖输入，已存在报告默认需
+  `--overwrite`；拒绝 NaN/inf 容差与负比例尺；拒绝空/非面几何；Shapefile 输入/
+  输出 SHA-256 覆盖侧车文件；偏差测量失败时对称差/IoU 置空并记录失败要素数，
+  不再把失败写成 0。
+- 精度基准改为直接读取 `UnitMatch.area_error_ratio` 等被测字段，并回读岛屿/内环
+  输出文件计数，避免用基准自身的辅助函数“自证”。
 - MCP trust surface：六个工具全部显式声明 `readOnlyHint`、`destructiveHint`、
   `idempotentHint`、`openWorldHint`（严格布尔），并随 `tools/list` 以 camelCase 暴露；
   新增 `scripts/check_mcp_surface.py` 与 MCP 契约/stdio 启动/重复调用/取消终态测试。

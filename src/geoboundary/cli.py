@@ -53,7 +53,7 @@ from .natural_regions import load_natural_regions
 from .registry import find_source, load_registry
 from .resolve import resolve_region
 from .security import redact_secrets
-from .simplify import simplify_dataset
+from .simplify import simplify_dataset, write_report
 from .sources.cgaz import CgazSource, normalize_cgaz_adm
 from .sources.geoboundaries import GeoBoundariesSource, normalize_adm, normalize_iso3
 from .sources.naturalearth import NaturalEarthSource
@@ -911,7 +911,7 @@ def simplify(
             if report
             else Path(result.output_path).with_suffix(".simplify.json")
         )
-        sidecar.write_text(result.model_dump_json(indent=2), encoding="utf-8")
+        sidecar = write_report(result, sidecar, overwrite=overwrite)
         if json_output:
             payload = result.model_dump(mode="json")
             payload["report_path"] = str(sidecar)

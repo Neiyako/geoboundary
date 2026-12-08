@@ -7,6 +7,7 @@ simplified 与 full 可能来自同一份低精度上游（例如 Wikimedia SVG�
 
 from __future__ import annotations
 
+import math
 import statistics
 from dataclasses import dataclass
 from enum import StrEnum
@@ -96,6 +97,10 @@ def precision_policy(
         return base
     scale = target_scale_denominator
     tolerance = tolerance_m
+    if scale is not None and scale <= 0:
+        raise ValidationInputError(
+            f"目标比例尺分母必须为正数，收到 {scale!r}",
+        )
     if tolerance is None:
         if scale is None:
             scale = base.target_scale_denominator
@@ -104,9 +109,9 @@ def precision_policy(
                 f"目标比例尺分母必须为正数，收到 {scale!r}",
             )
         tolerance = CARTOGRAPHIC_TOLERANCE_MM / 1000.0 * float(scale)
-    elif tolerance <= 0:
+    elif not math.isfinite(tolerance) or tolerance <= 0:
         raise ValidationInputError(
-            f"简化容差必须为正数（米），收到 {tolerance}",
+            f"简化容差必须为有限正数（米），收到 {tolerance}",
         )
     description = base.description
     if (

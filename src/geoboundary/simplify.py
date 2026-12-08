@@ -7,11 +7,15 @@
 - 多要素时优先 ``shapely.coverage_simplify`` 保持共享边界；覆盖无效时退回
   ``simplify(preserve_topology=True)`` 并记录；
 - 简化后若部件数/内环数减少、几何为空或无效，保留原几何并计数，不静默丢弃；
-- 输入/输出 SHA-256、CRS 选择理由、前后统计与偏差全部写入报告。
+- 简化前后都测量单元重叠/被包围缝隙面积，共享弧被破坏时写 warning；
+- 输入/输出 SHA-256（Shapefile 合并侧车）、CRS 选择理由、前后统计与偏差
+  全部写入报告；报告路径不得与输入或输出相同。
 """
 
 from __future__ import annotations
 
+import hashlib
+import math
 import platform
 from pathlib import Path
 
@@ -19,6 +23,7 @@ import geopandas as gpd
 import shapely
 from shapely.geometry import MultiPolygon, Polygon
 from shapely.geometry.base import BaseGeometry
+from shapely.strtree import STRtree
 
 from . import __version__
 from .crs import metric_crs_plan
@@ -26,6 +31,7 @@ from .errors import ExportError, ValidationInputError
 from .fingerprint import file_sha256
 from .geometry import polygonal_only
 from .models import (
+    SimplifyCoverage,
     SimplifyDeviation,
     SimplifyReport,
     SimplifyStats,
@@ -35,6 +41,9 @@ from .precision import PrecisionLevel, precision_policy
 from .security import safe_child_path
 
 SUPPORTED_SUFFIXES = {".geojson", ".gpkg", ".shp", ".parquet"}
+_SHAPEFILE_SIDECARS = {".shp", ".shx", ".dbf", ".prj", ".cpg"}
+COVERAGE_GROWTH_TOLERANCE_M2 = 1.0
+COVERAGE_GROWTH_RELATIVE = 0.01
 
 
 def simplify_dataset(
@@ -69,12 +78,28 @@ def simplify_dataset(
     )
     plan = metric_crs_plan(frame, preferred=metric_crs)
     input_crs = frame.crs.to_string()
-    input_sha = file_sha256(source)
+    input_sha = dataset_sha256(source)
+    target = _output_target(source, output_path, policy.level.value)
+    if target.resolve() == source.resolve():
+        raise ExportError(
+            f"输出路径不能与输入路径相同：{target}",
+            code="output_path_conflict",
+            suggestions=["指定不同的 --output 路径"],
+        )
+    if target.exists() and not overwrite:
+        raise ExportError(
+            f"输出文件已存在：{target}",
+            code="output_exists",
+            suggestions=["使用 --overwrite 或指定新的 --output 路径"],
+        )
+    if report_path is not None:
+        _check_report_path(Path(report_path).expanduser(), source, target)
 
     warnings: list[str] = []
     notes: list[str] = []
     metric = frame.to_crs(plan.crs)
     original = [geometry for geometry in metric.geometry]
+    _require_polygonal(original)
 
     if policy.level is PrecisionLevel.NATIVE:
         simplified = list(original)
@@ -102,9 +127,9 @@ def simplify_dataset(
                 "修复改变了几何，输出 SHA-256 与输入不同"
             )
         tolerance = policy.tolerance_m
-        if tolerance is None or tolerance <= 0:
+        if tolerance is None or not math.isfinite(tolerance) or tolerance <= 0:
             raise ValidationInputError(
-                f"简化容差必须为正数，收到 {tolerance!r}",
+                f"简化容差必须为有限正数，收到 {tolerance!r}",
             )
         if len(repaired) > 1 and hasattr(shapely, "coverage_is_valid"):
             coverage_valid = bool(shapely.coverage_is_valid(repaired))
@@ -117,12 +142,23 @@ def simplify_dataset(
             notes.append(
                 f"{rejected_count} 个要素简化后部件/内环减少或无效，已保留原几何"
             )
+            if method == "coverage_simplify_with_fallback":
+                warnings.append(
+                    f"{rejected_count} 个要素保留原几何而相邻单元已简化，"
+                    "共享弧可能不再一致；请检查报告的 topology 重叠/缝隙指标"
+                )
 
     simplified_frame = metric.copy()
     simplified_frame["geometry"] = simplified
     before_stats = geometry_stats(processed)
     after_stats = geometry_stats(simplified)
     deviation = deviation_stats(processed, simplified)
+    if deviation.failed_features:
+        warnings.append(
+            f"{deviation.failed_features} 个要素的偏差无法测量（几何无效或叠加失败），"
+            "对称差/IoU 已置空；Hausdorff 仅覆盖成功测量的 "
+            f"{deviation.measured_features} 个要素"
+        )
     if (
         policy.tolerance_m is not None
         and deviation.hausdorff_m_max is not None
@@ -134,13 +170,29 @@ def simplify_dataset(
             "应以报告中的 Hausdorff 为准，不能把容差当作精度保证"
         )
 
-    target = _output_target(source, output_path, policy.level.value)
-    if target.exists() and not overwrite:
-        raise ExportError(
-            f"输出文件已存在：{target}",
-            code="output_exists",
-            suggestions=["使用 --overwrite 或指定新的 --output 路径"],
+    topology = _coverage_snapshot(processed, simplified)
+    if topology.overlap_area_m2_before is None:
+        warnings.append(
+            "输入或输出含无效几何，无法测量简化前后的单元重叠/缝隙面积"
         )
+    else:
+        if _coverage_grew(
+            topology.overlap_area_m2_before, topology.overlap_area_m2_after
+        ):
+            warnings.append(
+                "简化后单元重叠面积从 "
+                f"{topology.overlap_area_m2_before:.1f} m² 增至 "
+                f"{topology.overlap_area_m2_after:.1f} m²；共享边界/覆盖被破坏"
+            )
+        if _coverage_grew(
+            topology.gap_area_m2_before, topology.gap_area_m2_after
+        ):
+            warnings.append(
+                "简化后被包围缝隙面积从 "
+                f"{topology.gap_area_m2_before:.1f} m² 增至 "
+                f"{topology.gap_area_m2_after:.1f} m²；覆盖出现新缝隙"
+            )
+
     output_frame = simplified_frame
     desired_crs = (
         "EPSG:4326" if target.suffix.casefold() == ".geojson" else input_crs
@@ -168,7 +220,7 @@ def simplify_dataset(
         require_valid=policy.level is not PrecisionLevel.NATIVE,
         layer=output_layer,
     )
-    output_sha = file_sha256(target)
+    output_sha = dataset_sha256(target)
 
     report = SimplifyReport(
         generated_at=utc_now(),
@@ -189,6 +241,7 @@ def simplify_dataset(
         before=before_stats,
         after=after_stats,
         deviation=deviation,
+        topology=topology,
         output_path=str(target),
         output_sha256=output_sha,
         output_crs=output_crs,
@@ -202,9 +255,7 @@ def simplify_dataset(
         },
     )
     if report_path is not None:
-        destination = Path(report_path).expanduser()
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        destination.write_text(report.model_dump_json(indent=2), encoding="utf-8")
+        write_report(report, report_path, overwrite=overwrite)
     return report
 
 
@@ -238,10 +289,15 @@ def deviation_stats(
     before: list[BaseGeometry],
     after: list[BaseGeometry],
 ) -> SimplifyDeviation:
-    """逐要素计算 Hausdorff、对称差、IoU 与面积差；单位均为米。"""
+    """逐要素计算 Hausdorff、对称差、IoU 与面积差；单位均为米。
+
+    只有完整测量成功的要素才进入所有汇总指标；失败要素计数写入
+    ``failed_features``，此时对称差/IoU 置空，绝不把失败序列化为 0。
+    """
     hausdorffs: list[float] = []
     symmetric = intersection = union = 0.0
     before_area = after_area = 0.0
+    measured = failed = 0
     for original, simplified in zip(before, after, strict=True):
         if original is None or simplified is None:
             continue
@@ -250,22 +306,171 @@ def deviation_stats(
         before_area += float(original.area)
         after_area += float(simplified.area)
         try:
-            hausdorffs.append(float(shapely.hausdorff_distance(original, simplified)))
-            symmetric += float(original.symmetric_difference(simplified).area)
-            intersection += float(original.intersection(simplified).area)
-            union += float(original.union(simplified).area)
+            hausdorff = float(shapely.hausdorff_distance(original, simplified))
+            symmetric_difference = float(
+                original.symmetric_difference(simplified).area
+            )
+            overlap = float(original.intersection(simplified).area)
+            combined = float(original.union(simplified).area)
         except Exception:
+            failed += 1
             continue
+        hausdorffs.append(hausdorff)
+        symmetric += symmetric_difference
+        intersection += overlap
+        union += combined
+        measured += 1
+    complete = failed == 0
     area_delta = after_area - before_area
     return SimplifyDeviation(
         hausdorff_m_max=max(hausdorffs) if hausdorffs else None,
         hausdorff_m_mean=(sum(hausdorffs) / len(hausdorffs)) if hausdorffs else None,
-        symmetric_difference_m2=symmetric,
-        symmetric_difference_ratio=(symmetric / union) if union else None,
-        iou=(intersection / union) if union else None,
+        symmetric_difference_m2=symmetric if complete else None,
+        symmetric_difference_ratio=(symmetric / union) if complete and union else None,
+        iou=(intersection / union) if complete and union else None,
         area_delta_m2=area_delta,
         area_delta_ratio=(area_delta / before_area) if before_area else None,
+        measured_features=measured,
+        failed_features=failed,
     )
+
+
+def _coverage_snapshot(
+    before: list[BaseGeometry],
+    after: list[BaseGeometry],
+) -> SimplifyCoverage:
+    overlap_before, gap_before, pairs_before = _coverage_metrics(before)
+    overlap_after, gap_after, pairs_after = _coverage_metrics(after)
+    return SimplifyCoverage(
+        overlap_area_m2_before=overlap_before,
+        overlap_area_m2_after=overlap_after,
+        gap_area_m2_before=gap_before,
+        gap_area_m2_after=gap_after,
+        overlap_pairs_before=pairs_before,
+        overlap_pairs_after=pairs_after,
+    )
+
+
+def _coverage_metrics(
+    geometries: list[BaseGeometry],
+) -> tuple[float | None, float | None, int | None]:
+    """米制输入下的重叠总面积、被包围缝隙总面积与重叠对数。
+
+    含无效几何或 GEOS 叠加失败时返回 ``(None, None, None)``，
+    由调用方写 warning，不伪造 0。
+    """
+    polygons = [
+        geometry
+        for geometry in geometries
+        if isinstance(geometry, (Polygon, MultiPolygon)) and not geometry.is_empty
+    ]
+    if not polygons:
+        return 0.0, 0.0, 0
+    if not all(geometry.is_valid for geometry in polygons):
+        return None, None, None
+    try:
+        union = shapely.union_all(polygons)
+        gaps = sum(
+            float(Polygon(ring).area)
+            for part in _polygons(union)
+            for ring in part.interiors
+        )
+        tree = STRtree(polygons)
+        overlap = 0.0
+        pairs = 0
+        for left_index in range(len(polygons)):
+            left = polygons[left_index]
+            for right_index in tree.query(left, predicate="intersects"):
+                right_index = int(right_index)
+                if right_index <= left_index:
+                    continue
+                area = float(left.intersection(polygons[right_index]).area)
+                if area > 0.0:
+                    overlap += area
+                    pairs += 1
+    except Exception:
+        return None, None, None
+    return overlap, gaps, pairs
+
+
+def _coverage_grew(before: float | None, after: float | None) -> bool:
+    if before is None or after is None:
+        return False
+    return after > before + max(
+        COVERAGE_GROWTH_TOLERANCE_M2, before * COVERAGE_GROWTH_RELATIVE
+    )
+
+
+def _require_polygonal(geometries: list[BaseGeometry]) -> None:
+    for index, geometry in enumerate(geometries):
+        if geometry is None or geometry.is_empty:
+            raise ValidationInputError(
+                f"要素 {index} 为空或缺少几何，无法简化",
+                suggestions=["先用 validate 检查并清理空几何"],
+            )
+        if not isinstance(geometry, (Polygon, MultiPolygon)):
+            raise ValidationInputError(
+                f"要素 {index} 的几何类型为 {geometry.geom_type}，"
+                "简化只支持 Polygon/MultiPolygon",
+                suggestions=["用 validate 检查数据类型，或先过滤出面要素"],
+            )
+
+
+def dataset_sha256(path: Path) -> str:
+    """数据集内容摘要；Shapefile 合并 .shp/.shx/.dbf/.prj/.cpg 侧车计算。"""
+    if path.suffix.casefold() != ".shp":
+        return file_sha256(path)
+    members = sorted(
+        candidate
+        for candidate in path.parent.glob(f"{path.stem}.*")
+        if candidate.is_file() and candidate.suffix.casefold() in _SHAPEFILE_SIDECARS
+    )
+    digest = hashlib.sha256()
+    for member in members:
+        digest.update(member.name.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(bytes.fromhex(file_sha256(member)))
+    return digest.hexdigest()
+
+
+def write_report(
+    report: SimplifyReport,
+    report_path: str | Path,
+    *,
+    overwrite: bool = False,
+) -> Path:
+    """写出简化报告；拒绝覆盖输入/输出文件，默认不覆盖已有报告。"""
+    destination = Path(report_path).expanduser()
+    _check_report_path(destination, Path(report.input_path), Path(report.output_path))
+    if destination.exists() and not overwrite:
+        raise ExportError(
+            f"报告文件已存在：{destination}",
+            code="output_exists",
+            suggestions=["使用 --overwrite 或指定新的 --report 路径"],
+        )
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(report.model_dump_json(indent=2), encoding="utf-8")
+    return destination
+
+
+def _check_report_path(
+    destination: Path,
+    source: Path,
+    target: Path,
+) -> None:
+    resolved = destination.resolve()
+    if resolved == source.expanduser().resolve():
+        raise ExportError(
+            f"报告路径不能与输入文件相同：{destination}",
+            code="report_path_conflict",
+            suggestions=["使用 --report 指定独立的 JSON 报告路径"],
+        )
+    if resolved == target.expanduser().resolve():
+        raise ExportError(
+            f"报告路径不能与输出文件相同：{destination}",
+            code="report_path_conflict",
+            suggestions=["使用 --report 指定独立的 JSON 报告路径"],
+        )
 
 
 def _repair_invalid(
@@ -373,6 +578,7 @@ def _resolve_input(path: Path) -> Path:
             except Exception:
                 manifest = None
             if isinstance(manifest, dict):
+                declared: list[Path] = []
                 for layer in manifest.get("layers") or []:
                     if not isinstance(layer, dict) or not isinstance(
                         layer.get("path"), str
@@ -380,7 +586,15 @@ def _resolve_input(path: Path) -> Path:
                         continue
                     candidate = safe_child_path(path, layer["path"])
                     if candidate is not None and candidate.is_file():
-                        return candidate
+                        declared.append(candidate)
+                if len(declared) > 1:
+                    names = ", ".join(candidate.name for candidate in declared)
+                    raise ValidationInputError(
+                        f"manifest 声明了多个图层（{names}），无法确定简化对象",
+                        suggestions=["显式传入具体文件路径"],
+                    )
+                if declared:
+                    return declared[0]
         candidates = [
             candidate
             for suffix in sorted(SUPPORTED_SUFFIXES)
@@ -521,7 +735,9 @@ def _hole_count(geometry: BaseGeometry) -> int:
 
 __all__ = [
     "SUPPORTED_SUFFIXES",
+    "dataset_sha256",
     "deviation_stats",
     "geometry_stats",
     "simplify_dataset",
+    "write_report",
 ]

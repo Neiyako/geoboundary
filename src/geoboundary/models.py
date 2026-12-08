@@ -469,6 +469,19 @@ class SimplifyDeviation(GeoModel):
     iou: float | None = None
     area_delta_m2: float | None = None
     area_delta_ratio: float | None = None
+    measured_features: int = 0
+    failed_features: int = 0
+
+
+class SimplifyCoverage(GeoModel):
+    """简化前后的拓扑覆盖指标；无法测量（含无效几何）时字段为 None。"""
+
+    overlap_area_m2_before: float | None = None
+    overlap_area_m2_after: float | None = None
+    gap_area_m2_before: float | None = None
+    gap_area_m2_after: float | None = None
+    overlap_pairs_before: int | None = None
+    overlap_pairs_after: int | None = None
 
 
 class SimplifyReport(GeoModel):
@@ -493,6 +506,7 @@ class SimplifyReport(GeoModel):
     before: SimplifyStats
     after: SimplifyStats
     deviation: SimplifyDeviation
+    topology: SimplifyCoverage | None = None
     output_path: str
     output_sha256: str
     output_crs: str
@@ -534,6 +548,7 @@ __all__ = [
     "ResolveResult",
     "ResolveStatus",
     "SourceRegistry",
+    "SimplifyCoverage",
     "SimplifyDeviation",
     "SimplifyReport",
     "SimplifyStats",

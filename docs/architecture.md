@@ -53,7 +53,7 @@ mcp_server.py                   cli.py
 | `sources/cgaz.py` | CGAZ 复合 zip 下载/安全解压/组合许可 | `CgazSource.fetch()` |
 | `geometry.py` | `antimeridian.fix_geojson` + `shapely.make_valid`，保留多部件与内环 | `normalize_geometry()`、`normalize_feature_collection()` |
 | `crs.py` | 交换 CRS 固定 4326；按范围选择米制 UTM/局部 LAEA/极区 EASE/全球等积并记录理由 | `metric_crs_plan()`、`is_projected_metre()` |
-| `topology.py` | 环闭合、重复顶点、退化面、重复几何、重投影后有效性；GeoQC 缺失时回退重叠/缝隙 | `structural_checks()`、`coverage_checks()`、`reprojection_check()` |
+| `topology.py` | 重复顶点、退化面、重复几何、重投影后有效性；无效面隔离；GeoQC 缺失时回退重叠/缝隙 | `structural_checks()`、`coverage_checks()`、`reprojection_check()` |
 | `simplify.py` | 精度等级简化：显式容差、共享弧、部件/内环保护、前后偏差报告 | `simplify_dataset()` |
 | `quality/geoqc_adapter.py` | GeoQC 文件级/内存级审计，缺失时内置检查回退 | `validate_dataset()` |
 | `assess.py` | 质量 + 覆盖 + 对比 + 重放编排 | `assess_dataset()` |

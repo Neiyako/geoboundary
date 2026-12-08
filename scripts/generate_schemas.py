@@ -29,6 +29,7 @@ from geoboundary.models import (
     ReplayCheck,
     ReplayReport,
     ResolveResult,
+    SimplifyCoverage,
     SimplifyDeviation,
     SimplifyReport,
     SimplifyStats,
@@ -66,6 +67,7 @@ SCHEMAS = {
     "export_result": ExportResult,
     "simplify_stats": SimplifyStats,
     "simplify_deviation": SimplifyDeviation,
+    "simplify_coverage": SimplifyCoverage,
     "simplify_report": SimplifyReport,
 }
 

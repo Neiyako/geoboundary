@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 
 import geopandas as gpd
 import pytest
@@ -58,7 +59,7 @@ def test_validate_reports_topology_evidence_without_fake_skips(tmp_path):
     assert report.summary["skipped"] == 0
     assert report.verdict is not Verdict.INSUFFICIENT_EVIDENCE
     for check_id in (
-        "geometry.rings",
+        "features.count",
         "geometry.duplicate_vertices",
         "geometry.degenerate",
         "geometry.duplicate_geometries",
@@ -82,3 +83,79 @@ def test_validate_fails_on_overlapping_units(tmp_path):
         and check.check_id in {"topology", "topology.overlaps"}
         for check in report.checks
     )
+
+
+def test_validate_reports_invalid_geometry_instead_of_crashing(tmp_path):
+    bowtie = Polygon([(0, 0), (1, 1), (1, 0), (0, 1), (0, 0)])
+    path = tmp_path / "invalid.geojson"
+    gpd.GeoDataFrame(
+        {"name": ["bad", "good"]},
+        geometry=[bowtie, _square(2)],
+        crs="EPSG:4326",
+    ).to_file(path, driver="GeoJSON", index=False)
+
+    report = validate_dataset(path)
+
+    assert report.verdict is Verdict.FAILED
+    assert any(check.status is CheckStatus.FAIL for check in report.checks)
+    assert all(
+        check.check_id != "topology.overlaps"
+        or check.status is not CheckStatus.FAIL
+        for check in report.checks
+    )
+
+
+def test_validate_fails_on_empty_dataset(tmp_path):
+    path = tmp_path / "empty.geojson"
+    path.write_text(
+        json.dumps({"type": "FeatureCollection", "features": []}), encoding="utf-8"
+    )
+
+    report = validate_dataset(path)
+
+    assert report.verdict is Verdict.FAILED
+    assert report.summary["fail"] >= 1
+
+
+def test_validate_flags_declared_layers_it_did_not_audit(tmp_path):
+    directory = tmp_path / "dataset"
+    directory.mkdir()
+    gpd.GeoDataFrame(
+        {"name": ["a"]}, geometry=[_square(0)], crs="EPSG:4326"
+    ).to_file(directory / "a.geojson", driver="GeoJSON", index=False)
+    bowtie = Polygon([(0, 0), (1, 1), (1, 0), (0, 1), (0, 0)])
+    gpd.GeoDataFrame(
+        {"name": ["b"]}, geometry=[bowtie], crs="EPSG:4326"
+    ).to_file(directory / "b.geojson", driver="GeoJSON", index=False)
+    (directory / "manifest.json").write_text(
+        json.dumps(
+            {"layers": [{"path": "a.geojson"}, {"path": "b.geojson"}]}
+        ),
+        encoding="utf-8",
+    )
+
+    report = validate_dataset(directory)
+
+    assert report.verdict is Verdict.INSUFFICIENT_EVIDENCE
+    check = next(item for item in report.checks if item.check_id == "dataset.layers")
+    assert check.status is CheckStatus.NOT_RUN
+    assert "b.geojson" in check.message
+
+
+@pytest.mark.skipif(
+    importlib.util.find_spec("geoqc") is None,
+    reason="geoqc optional extra not installed",
+)
+def test_configured_scope_skips_are_recorded_not_insufficient(tmp_path):
+    path = tmp_path / "preset.geojson"
+    gpd.GeoDataFrame(
+        {"name": ["a", "b"]}, geometry=[_square(0), _square(1)], crs="EPSG:4326"
+    ).to_file(path, driver="GeoJSON", index=False)
+
+    report = validate_dataset(path, profile="administrative-boundary")
+
+    assert report.verdict is not Verdict.INSUFFICIENT_EVIDENCE
+    scope = next(
+        item for item in report.checks if item.check_id == "geoqc.scope"
+    )
+    assert scope.observed["excluded_checks"]

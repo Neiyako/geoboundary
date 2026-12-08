@@ -70,10 +70,19 @@ def _pair_frame(geometries: list[Polygon]) -> gpd.GeoDataFrame:
     )
 
 
-def _area_error_ratio(before: Polygon, after: Polygon) -> float:
-    if before.area == 0:
-        return float("inf")
-    return abs(after.area - before.area) / before.area
+def _polygon_counts(geometries: list[Any]) -> tuple[int, int]:
+    polygons = holes = 0
+    for geometry in geometries:
+        if isinstance(geometry, Polygon):
+            parts = [geometry]
+        elif isinstance(geometry, MultiPolygon):
+            parts = list(geometry.geoms)
+        else:
+            parts = []
+        for part in parts:
+            polygons += 1
+            holes += len(part.interiors)
+    return polygons, holes
 
 
 def _measure(function: Callable[[], CaseResult]) -> CaseResult:
@@ -136,7 +145,7 @@ def case_translated_square() -> CaseResult:
         "symmetric_difference_m2": match.symmetric_difference_m2,
         "hausdorff_m": match.hausdorff_m,
         "centroid_distance_m": match.centroid_distance_m,
-        "area_error_ratio": _area_error_ratio(_square(0, 0, 1000), _square(250, 0, 1000)),
+        "area_error_ratio": match.area_error_ratio,
     }
     passed = (
         _close(match.iou, expected["iou"], "ratio")
@@ -147,7 +156,7 @@ def case_translated_square() -> CaseResult:
         and _close(
             match.centroid_distance_m, expected["centroid_distance_m"], "distance_m"
         )
-        and _close(observed["area_error_ratio"], 0.0, "ratio")
+        and _close(match.area_error_ratio, expected["area_error_ratio"], "ratio")
     )
     return CaseResult(
         case_id="translated_square",
@@ -168,12 +177,12 @@ def case_scaled_square() -> CaseResult:
     expected = {
         "iou": 1 / 1.21,
         "area_error_ratio": 0.21,
+        "symmetric_difference_ratio": 210_000.0 / 1_210_000.0,
         "hausdorff_m": 100.0 * 2**0.5,
     }
-    area_error = _area_error_ratio(_square(0, 0, 1000), _square(0, 0, 1100))
     observed = {
         "iou": match.iou,
-        "area_error_ratio": area_error,
+        "area_error_ratio": match.area_error_ratio,
         "symmetric_difference_ratio": (
             (match.symmetric_difference_m2 or 0.0) / 1_210_000.0
         ),
@@ -181,7 +190,12 @@ def case_scaled_square() -> CaseResult:
     }
     passed = (
         _close(match.iou, expected["iou"], "ratio")
-        and _close(area_error, expected["area_error_ratio"], "ratio")
+        and _close(match.area_error_ratio, expected["area_error_ratio"], "ratio")
+        and _close(
+            observed["symmetric_difference_ratio"],
+            expected["symmetric_difference_ratio"],
+            "ratio",
+        )
         and _close(match.hausdorff_m, expected["hausdorff_m"], "distance_m")
     )
     return CaseResult(
@@ -214,8 +228,22 @@ def case_islands_and_holes(tmp_path: Path) -> CaseResult:
         overwrite=True,
     )
     expected = {"polygons": 2, "holes": 1}
-    observed = {"polygons": report.after.polygons, "holes": report.after.holes}
-    passed = observed == expected and report.rejected_features == 0
+    output_polygons, output_holes = _polygon_counts(
+        list(gpd.read_file(tmp_path / "islands.out.geojson").geometry)
+    )
+    observed = {
+        "report_polygons": report.after.polygons,
+        "report_holes": report.after.holes,
+        "output_polygons": output_polygons,
+        "output_holes": output_holes,
+    }
+    passed = (
+        report.after.polygons == expected["polygons"]
+        and report.after.holes == expected["holes"]
+        and output_polygons == expected["polygons"]
+        and output_holes == expected["holes"]
+        and report.rejected_features == 0
+    )
     return CaseResult(
         case_id="islands_and_holes",
         description="带洞主面 + 小岛在 low 简化后仍为 2 个面、1 个内环",

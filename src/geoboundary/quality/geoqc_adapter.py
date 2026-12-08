@@ -40,6 +40,13 @@ _STATUS_MAP = {
 }
 _FAIL_SEVERITIES = {"error", "critical", "fatal"}
 _WARN_SEVERITIES = {"warning", "warn"}
+# 这些 SKIPPED 是 profile 的配置范围，不是数据证据缺口；过滤掉但必须
+# 在 geoqc.scope 检查中显式记录，避免把“未评估”伪装成“已通过”。
+_CONFIG_SCOPE_SKIP_MARKERS = (
+    "Check not selected by quality profile",
+    "No attribute schema configured",
+    "No spatial rules were configured",
+)
 _PROFILE_PRESETS = {
     "parcel": "parcel",
     "road": "road",
@@ -60,6 +67,7 @@ def validate_dataset(dataset_path: str | Path, *, profile: str | None = None) ->
             suggestions=["先调用 fetch_boundary，或传入可读的本地路径"],
         )
     data_path = _resolve_data_path(path)
+    unattested_layers = _unattested_layers(path, data_path)
     try:
         if data_path.suffix.casefold() == ".parquet":
             frame = gpd.read_parquet(data_path)
@@ -87,6 +95,24 @@ def validate_dataset(dataset_path: str | Path, *, profile: str | None = None) ->
     checks.extend(structural_checks(frame))
     checks.append(reprojection_check(frame))
     checks.extend(coverage_checks(frame, include_overlaps=backend != "geoqc"))
+    if not any(check.check_id == "features.count" for check in checks):
+        checks.append(_feature_count_check(frame))
+    if unattested_layers:
+        checks.append(
+            QualityCheck(
+                check_id="dataset.layers",
+                category="structure",
+                status=CheckStatus.NOT_RUN,
+                message=(
+                    f"数据集包含多个图层，本次只审计 {data_path.name}；"
+                    f"未审计：{', '.join(unattested_layers[:10])}"
+                ),
+                observed={
+                    "audited": data_path.name,
+                    "unattested": unattested_layers[:20],
+                },
+            )
+        )
 
     if repair_notes:
         checks.append(
@@ -152,6 +178,43 @@ def _resolve_data_path(path: Path) -> Path:
         f"dataset 目录中没有可读取的边界文件：{path}",
         suggestions=["确认目录包含 boundary.geojson 或 manifest.layers[].path"],
     )
+
+
+def _unattested_layers(dataset: Path, data_path: Path) -> list[str]:
+    """数据集声明的其他图层；未审计的图层必须显式记录，不能让结论暗示已覆盖。"""
+    if dataset.is_dir():
+        manifest_path = dataset / "manifest.json"
+        if not manifest_path.is_file():
+            return []
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except Exception:
+            return []
+        if not isinstance(manifest, dict):
+            return []
+        names: list[str] = []
+        for layer in manifest.get("layers") or []:
+            if not isinstance(layer, dict) or not isinstance(layer.get("path"), str):
+                continue
+            candidate = safe_child_path(dataset, layer["path"])
+            if (
+                candidate is not None
+                and candidate.is_file()
+                and candidate.resolve() != data_path.resolve()
+            ):
+                names.append(str(layer["path"]))
+        return names
+    if data_path.suffix.casefold() == ".gpkg":
+        try:
+            import pyogrio
+
+            names = [
+                str(row[0]) for row in pyogrio.list_layers(data_path) if len(row)
+            ]
+        except Exception:
+            return []
+        return names[1:] if len(names) > 1 else []
+    return []
 
 
 def _run_geoqc(
@@ -324,6 +387,7 @@ def _map_geoqc(
             observed={"engine": engine, "backend": backend},
         )
     ]
+    excluded_checks: list[str] = []
     for item in raw_checks:
         raw_status = getattr(item, "status", None)
         status = _STATUS_MAP.get(_value(raw_status) or "", CheckStatus.NOT_RUN)
@@ -341,23 +405,36 @@ def _map_geoqc(
         ]
         reason = getattr(item, "reason", None)
         reason_text = str(reason or "")
-        if (
-            status is CheckStatus.SKIPPED
-            and "Check not selected by quality profile" in reason_text
+        check_name = str(getattr(item, "name", "geoqc.check"))
+        if status is CheckStatus.SKIPPED and any(
+            marker in reason_text for marker in _CONFIG_SCOPE_SKIP_MARKERS
         ):
-            # 未选择的检查是配置范围，不是证据缺口；不得让它把 verdict 压成
-            # insufficient_evidence。
+            excluded_checks.append(check_name)
             continue
         if reason and not evidence_parts:
             evidence_parts.append(reason_text)
         checks.append(
             QualityCheck(
-                check_id=str(getattr(item, "name", "geoqc.check")),
+                check_id=check_name,
                 category="geoqc",
                 status=status,
                 message=str(reason or _status_message(status)),
                 observed=dict(getattr(item, "counts", {}) or {}),
                 evidence="; ".join(evidence_parts) or None,
+            )
+        )
+
+    if excluded_checks:
+        checks.append(
+            QualityCheck(
+                check_id="geoqc.scope",
+                category="backend",
+                status=CheckStatus.PASS,
+                message=(
+                    "质量 profile 未启用以下检查（配置范围，非数据缺陷）："
+                    + ", ".join(sorted(set(excluded_checks)))
+                ),
+                observed={"excluded_checks": sorted(set(excluded_checks))},
             )
         )
 
@@ -594,19 +671,20 @@ def _precision_check(frame: gpd.GeoDataFrame) -> QualityCheck:
     )
 
 
-def _builtin_checks(frame: gpd.GeoDataFrame) -> list[QualityCheck]:
-    checks: list[QualityCheck] = []
+def _feature_count_check(frame: gpd.GeoDataFrame) -> QualityCheck:
     feature_count = len(frame)
-    checks.append(
-        QualityCheck(
-            check_id="features.count",
-            category="structure",
-            status=CheckStatus.PASS if feature_count > 0 else CheckStatus.FAIL,
-            message=f"要素数 {feature_count}",
-            threshold=">0",
-            observed=feature_count,
-        )
+    return QualityCheck(
+        check_id="features.count",
+        category="structure",
+        status=CheckStatus.PASS if feature_count > 0 else CheckStatus.FAIL,
+        message=f"要素数 {feature_count}",
+        threshold=">0",
+        observed=feature_count,
     )
+
+
+def _builtin_checks(frame: gpd.GeoDataFrame) -> list[QualityCheck]:
+    checks: list[QualityCheck] = [_feature_count_check(frame)]
 
     crs = frame.crs.to_string() if frame.crs is not None else None
     checks.append(

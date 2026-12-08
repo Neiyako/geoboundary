@@ -1,5 +1,85 @@
 {
   "$defs": {
+    "SimplifyCoverage": {
+      "additionalProperties": false,
+      "description": "简化前后的拓扑覆盖指标；无法测量（含无效几何）时字段为 None。",
+      "properties": {
+        "overlap_area_m2_before": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Overlap Area M2 Before"
+        },
+        "overlap_area_m2_after": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Overlap Area M2 After"
+        },
+        "gap_area_m2_before": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gap Area M2 Before"
+        },
+        "gap_area_m2_after": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gap Area M2 After"
+        },
+        "overlap_pairs_before": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Overlap Pairs Before"
+        },
+        "overlap_pairs_after": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Overlap Pairs After"
+        }
+      },
+      "title": "SimplifyCoverage",
+      "type": "object"
+    },
     "SimplifyDeviation": {
       "additionalProperties": false,
       "description": "简化前后偏差；距离/面积单位均为米。",
@@ -87,6 +167,16 @@
           ],
           "default": null,
           "title": "Area Delta Ratio"
+        },
+        "measured_features": {
+          "default": 0,
+          "title": "Measured Features",
+          "type": "integer"
+        },
+        "failed_features": {
+          "default": 0,
+          "title": "Failed Features",
+          "type": "integer"
         }
       },
       "title": "SimplifyDeviation",
@@ -233,6 +323,17 @@
     },
     "deviation": {
       "$ref": "#/$defs/SimplifyDeviation"
+    },
+    "topology": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SimplifyCoverage"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "output_path": {
       "title": "Output Path",

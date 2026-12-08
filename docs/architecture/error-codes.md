@@ -96,6 +96,8 @@ MCP 工具失败时返回：
 | `crs_missing` | 数据缺少 CRS（export/compare） | False | 重新获取或显式设置 CRS；缺 CRS 不能比较 |
 | `verification_failed` | 导出回读的要素数与写出一致性检查失败 | False | 不信任输出；换输出路径重试并报告 |
 | `output_verify_failed` | `simplify` 输出回读后要素数/CRS/有效性不一致 | False | 不信任输出；检查输出格式与磁盘空间后重试 |
+| `output_path_conflict` | `simplify` 输出路径与输入文件相同 | False | 指定不同的输出路径 |
+| `report_path_conflict` | `simplify` 报告路径与输入或输出文件相同 | False | 用 `--report` 指定独立的 JSON 报告路径 |
 | `lockfile_missing` | 找不到 `lockfile.json`，无法离线重放 | False | 重新 fetch 生成 lockfile；不得宣称可复现 |
 | `lockfile_invalid` | lockfile 无法解析 | False | 重新 fetch |
 | `lockfile_incomplete` | manifest 引用的文件缺失，无法生成 lockfile | False | 重新 fetch |
