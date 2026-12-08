@@ -144,4 +144,52 @@ Natural Earth 为 29.317°N，不含藏南。结论与限制见 [precision.md](p
   见 [architecture/v3-verification.md](architecture/v3-verification.md)。
 - 项目仍未发布到 PyPI，发布包只随 GitHub Release 分发。
 
+## 0.7.1 发布（2026-12-08）
+
+### 起因
+
+0.7.0 的 CI 在 Windows 3.12 上暴露并发缓存缺陷：同一 URL 的并发获取同时对内容寻址
+目标执行 `os.replace`，Windows 上目标被杀毒软件或另一线程短暂占用时抛
+`PermissionError(13, 'Access is denied')`。该测试在此前运行中已间歇失败两次。
+
+### 提交
+
+| 提交 | 内容 |
+|---|---|
+| `964c00b` | `fix: tolerate concurrent cache replace on Windows`：目标已存在且哈希一致时视为写入成功，新增回归测试 |
+| `65a3af0` | `chore: release v0.7.1`：版本号、CHANGELOG、文档版本引用 |
+| `94139d9` | `ci: pin macOS jobs to Intel runners`：`macos-latest`（arm64）连续两次排队 15 分钟被取消，改为 `macos-15-intel` |
+
+### 本地门禁（2026-12-08，macOS，Python 3.13.13）
+
+| 检查 | 结果 |
+|---|---|
+| `uv run ruff check .` | PASS |
+| `uv run mypy src` | PASS（34 source files） |
+| `uv run pytest -q -rs` | PASS（421 passed, 5 skipped；含新增缓存并发回归测试） |
+| `scripts/check_schemas.py` | PASS（30 schemas） |
+| `scripts/check_skills.py` | PASS（5 skills, 10 calls, 6 tools） |
+| `scripts/check_secrets.py` | PASS（216 tracked text files） |
+| `scripts/check_mcp_surface.py` | PASS（6 tools） |
+| `scripts/license_audit.py` | PASS（12 packages）；wkls/osmnx 未安装，NOT_RUN |
+| `uv build` + `check_artifacts.py` | PASS（wheel 157,411 B；sdist 1,479,712 B；不含数据集/测试） |
+
+### 远端发布
+
+| 步骤 | 状态 |
+|---|---|
+| 推送 `main` | PASS（`a9bb919..65a3af0`；代理端口 65532 不可用时用单次 `-c http.proxy=` 直连，未改全局配置） |
+| `v0.7.1` annotated tag | PASS（指向 `65a3af0`） |
+| release 工作流 | PASS（run `48083378850`） |
+| GitHub Release（wheel/sdist） | PASS（<https://github.com/Neiyako/geoboundary/releases/tag/v0.7.1>；资产 157,411 B / 1,479,712 B） |
+| release 资产下载复验 | PASS（`check_artifacts.py` 通过） |
+| 三平台 CI | PASS（run `48090007202`；macOS Intel、Ubuntu、Windows × 3.12/3.13 共 6/6，audit 通过） |
+
+### 已知限制
+
+- run `48083367976` 中两个 macOS arm64 job 均未分配到 runner，排队 15 分钟后被
+  GitHub 取消；已固定 `macos-15-intel` 规避，后续可评估恢复 arm64。
+- V3 验收仍为 CONDITIONAL_PASS，未执行项见 0.7.0 节与
+  [architecture/v3-verification.md](architecture/v3-verification.md)。
+
 > 本文件的“NOT_RUN”在对应步骤完成后更新；不得预先写成通过。
