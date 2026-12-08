@@ -1,7 +1,7 @@
-# 开发日志：2026-12-05 公开发布
+# 开发日志：公开发布
 
-本文件记录 0.6.0 公开发布的实际操作、修复与验证证据，便于复核；不替代
-[requirements.md](requirements.md)、[precision.md](precision.md) 与
+本文件记录 0.6.0（2026-12-05）与 0.7.0（2026-12-08）公开发布的实际操作、修复与验证证据，
+便于复核；不替代 [requirements.md](requirements.md)、[precision.md](precision.md) 与
 `docs/architecture/` 的里程碑验收。
 
 ## 起点
@@ -99,5 +99,49 @@ Natural Earth 为 29.317°N，不含藏南。结论与限制见 [precision.md](p
 - `tests/fixtures/geoboundaries/catalog.json` 中的 `osm-boundaries` `apiKey` 是上游公开
   catalog 字段，不是本项目凭据；测试不调用该 URL，已在 fixture README 注明。
 
+
+## 0.7.0 发布（2026-12-08）
+
+### 起点
+
+- 分支：`latest-remote` → `origin/main`，基线 `7933194`；v0.6.0 之后 9 个未发布提交
+- 内容：V3 拓扑验证、精度感知简化、精度基准、MCP 工具注解、导出/许可/作业加固
+
+### 提交
+
+| 提交 | 内容 |
+|---|---|
+| `eb64020` | `chore: release v0.7.0`：版本号、CHANGELOG 0.7.0、README 目录/适用场景、llms.txt/CITATION、仓库 description/topics |
+
+### 本地门禁（2026-12-08，macOS，Python 3.13.13）
+
+| 检查 | 结果 |
+|---|---|
+| `uv run ruff check .` | PASS |
+| `uv run mypy src` | PASS（34 source files） |
+| `uv run pytest -q -rs` | PASS（420 passed, 5 skipped；live 与 cartopy 跳过） |
+| `scripts/check_schemas.py` | PASS（30 schemas） |
+| `scripts/check_skills.py` | PASS（5 skills, 10 calls, 6 tools） |
+| `scripts/check_secrets.py` | PASS（216 tracked text files） |
+| `scripts/check_mcp_surface.py` | PASS（6 tools） |
+| `scripts/license_audit.py` | PASS（12 packages）；wkls/osmnx 未安装，NOT_RUN |
+| `uv build` + `check_artifacts.py` | PASS（wheel 157,149 B；sdist 1,478,755 B；不含数据集/测试） |
+
+### 远端发布
+
+| 步骤 | 状态 |
+|---|---|
+| 推送 `main` | PASS（`7933194..eb64020`） |
+| `v0.7.0` annotated tag | PASS（指向 `eb64020`） |
+| release 工作流 | PASS（run `48075748585`） |
+| GitHub Release（wheel/sdist） | PASS（<https://github.com/Neiyako/geoboundary/releases/tag/v0.7.0>；资产 157,149 B / 1,478,755 B） |
+| release 资产下载复验 | PASS（`check_artifacts.py` 通过，无数据集/测试） |
+| 三平台 CI | PASS（run `48075739080`；首次 macOS 3.13 因 arm64 runner 容量排队 15 分钟被平台取消，`gh run rerun --failed` 后 6/6 matrix + audit 全部通过） |
+
+### 已知限制
+
+- V3 验收为 CONDITIONAL_PASS：真实参考数据的绝对精度基准、live 网络测试为 NOT_RUN，
+  见 [architecture/v3-verification.md](architecture/v3-verification.md)。
+- 项目仍未发布到 PyPI，发布包只随 GitHub Release 分发。
 
 > 本文件的“NOT_RUN”在对应步骤完成后更新；不得预先写成通过。
