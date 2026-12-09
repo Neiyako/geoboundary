@@ -1,7 +1,8 @@
 # 文档索引
 
 GeoBoundary 的文档按“使用 → 接口 → 证据 → 研究”组织。完整项目概览见
-[README](../README.md)；面向 AI 检索的摘要见仓库根目录的 [llms.txt](../llms.txt)。
+[README](../README.md)（英文默认版，中文版见 [README.zh-CN.md](../README.zh-CN.md)）；
+面向 AI 检索的摘要见仓库根目录的 [llms.txt](../llms.txt)。
 
 ## 使用
 
