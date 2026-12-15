@@ -12,6 +12,12 @@
 - CI：macOS job 固定到 `macos-15-intel`，避免 `macos-latest`（arm64）在容量紧张时
   排队 15 分钟被 GitHub 取消（runner 未分配，0 步骤）；覆盖平台不变。
 
+### Fixed
+
+- 精度画像：`profile_geometry()` 的环形坐标统计改为只读取 X/Y 分量，修复 3D
+  （Polygon Z）边界抛 `ValueError: too many values to unpack` 的问题；补充 3D
+  `profile_geometry` 与 `validate_dataset` 回归测试。
+
 ## [0.7.1] - 2026-12-08
 
 ### Fixed

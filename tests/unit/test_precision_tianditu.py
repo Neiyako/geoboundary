@@ -26,6 +26,35 @@ def test_coarse_polygon_is_flagged():
     assert profile["area_km2"] > 9000
 
 
+def test_profile_geometry_handles_3d_coordinates():
+    polygon = Polygon(
+        [(118, 32, 100), (119, 32, 200), (119, 33, 300), (118, 33, 400), (118, 32, 100)]
+    )
+    frame = gpd.GeoDataFrame({"name": ["threed"]}, geometry=[polygon], crs="EPSG:4326")
+
+    profile = profile_geometry(frame)
+
+    assert profile["vertices"] == 5
+    assert profile["mean_segment_km"] is not None
+    assert profile["area_km2"] > 9000
+
+
+def test_validate_dataset_handles_3d_coordinates(tmp_path: Path):
+    polygon = Polygon(
+        [(118, 32, 100), (119, 32, 200), (119, 33, 300), (118, 33, 400), (118, 32, 100)]
+    )
+    path = tmp_path / "threed.geojson"
+    gpd.GeoDataFrame({"name": ["threed"]}, geometry=[polygon], crs="EPSG:4326").to_file(
+        path, driver="GeoJSON"
+    )
+
+    report = validate_dataset(path)
+    precision = next(item for item in report.checks if item.check_id == "geometry.precision")
+
+    assert precision.status.value in {"pass", "warn"}
+    assert precision.observed["vertices"] == 5
+
+
 def test_dense_polygon_passes_threshold():
     ring = []
     for step in range(720):
