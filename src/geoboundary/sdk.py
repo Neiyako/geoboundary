@@ -384,6 +384,7 @@ class GeoBoundary:
         bbox: Sequence[float] | None = None,
         output_dir: str | Path | None = None,
         osm_ref: str | None = None,
+        admin_level: str | None = None,
     ) -> BoundaryDataset:
         return await asyncio.to_thread(
             self.fetch,
@@ -395,6 +396,7 @@ class GeoBoundary:
             bbox=bbox,
             output_dir=output_dir,
             osm_ref=osm_ref,
+            admin_level=admin_level,
         )
 
     async def avalidate(
