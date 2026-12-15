@@ -15,6 +15,10 @@
   OSM `--osm-ref` / `--admin-level` 参数与 `simplify --report/--layer`，修正 CLI 无
   OSM 参数与无图层选项的旧说明，补齐 SDK `fetch` / `afetch` 的 `admin_level` 签名，
   安装命令统一为 `uv sync --locked --dev --extra quality`。
+- SEO / 可发现性：扩充 `llms.txt`（语言入口、完整文档索引、快速开始与 FAQ 问答），
+  给中英文 README 与 `docs/faq.md` 增加格式转换、跨源对比/拓扑、离线复现与引用问答，
+  更新 `pyproject.toml` description/keywords/`LLM Index` 与 `CITATION.cff` keywords；
+  新增 `tests/unit/test_docs_seo.py` 校验版本号与本地/llms 链接一致性。
 
 ### Fixed
 

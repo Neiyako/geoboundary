@@ -252,6 +252,34 @@ EPSG:4326；导出前必须通过许可门禁，并生成对应的 `*.license.js
 尚未发布；请从源码安装（`uv sync --locked --dev --extra quality`）。发布计划与变更见
 [CHANGELOG.md](CHANGELOG.md)。
 
+### 如何在 GeoJSON、GeoPackage 与 GeoParquet 之间转换？
+
+先获取一个数据集（这样会带 `manifest.json` 与许可证据），再运行
+`uv run geoboundary export <dataset_path> <output> --format gpkg|geoparquet|geojson`
+（或 SDK `dataset.export(...)`）。导出必须通过许可门禁并写出 `<output>.license.json`；
+GeoJSON 固定 EPSG:4326，GeoPackage 与 GeoParquet 默认沿用输入 CRS，SDK/MCP 导出可显式
+指定目标 CRS。
+
+### 如何比较两个边界数据集，或检查拓扑与精度？
+
+运行 `uv run geoboundary validate <dataset_path> --reference <reference_path> --json`
+（或 `assess_dataset`、`GeoBoundary.validate`、MCP `validate_boundary`）。报告覆盖无效/空/
+重复几何、单元重叠、被包围缝隙、连续重复顶点、重投影后有效性、WGS84 测地线精度画像
+（平均段长超过 5 km 给 WARN）、覆盖缺失/多余单元，以及逐单元 IoU、Hausdorff、对称差与
+面积误差。`geoboundary simplify` 另行给出简化前后的偏差证据。
+
+### 能否离线使用或接入可复现流水线？
+
+获取数据需要网络，但每个 dataset 都会记录 `manifest.json`、`lockfile.json`、来源 URL 与
+SHA-256；已缓存内容可用 lockfile 与数据集指纹离线校验和重放。wheel 与 sdist 不包含任何
+边界数据集。
+
+### 如何引用 GeoBoundary？
+
+软件引用信息见 [CITATION.cff](CITATION.cff)；同时请遵守所获取上游数据的许可与署名条款
+（见 `*.license.json` 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)）。制图样例还标注
+Natural Earth、OpenStreetMap、阿里云 DataV 与天地图等来源。
+
 更多问题见 [docs/faq.md](docs/faq.md)。
 
 ## 数据源与许可

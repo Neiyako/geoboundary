@@ -5,20 +5,29 @@
 Key facts:
 
 - Repository: https://github.com/Neiyako/geoboundary
-- Version: 0.7.1; not yet published to PyPI — install from source with `uv`.
+- Languages: [English README](https://github.com/Neiyako/geoboundary/blob/main/README.md), [简体中文 README](https://github.com/Neiyako/geoboundary/blob/main/README.zh-CN.md)
+- Version: 0.7.1; not yet published to PyPI — install from source with `uv sync --locked --dev --extra quality`.
 - License: MIT for code and documentation. Datasets keep their upstream licenses and are not redistributed.
 - Data sources: geoBoundaries, Natural Earth, Overture Maps (wkls), OpenStreetMap (osmnx), CGAZ, Tianditu.
 - Administrative levels: ADM0–ADM5; CGAZ supports ADM0–ADM2.
 - Export formats: GeoPackage (`.gpkg`), GeoParquet (`.parquet`), GeoJSON (`.geojson`; EPSG:4326 only).
 - Precision processing: `geoboundary simplify` with `low/medium/high/native` levels; explicit metric tolerance, shared-arc simplification, and before/after Hausdorff/IoU/area-error evidence. Levels are processing policies, not source accuracy claims.
-- Quality validation: topology checks (overlaps, enclosed gaps, ring closure, duplicate vertices, degenerate/duplicate geometry, validity after reprojection) run by default; unsupported checks are not counted as evidence gaps.
+- Quality validation: topology checks (overlaps, enclosed gaps, duplicate vertices, degenerate/duplicate geometry, validity after reprojection) and coverage checks run by default; unsupported checks are not counted as evidence gaps.
 - MCP surface: 6 tools and 2 resources; works with Claude Desktop, Cursor, and other MCP clients.
 - China boundary compliance: Natural Earth is not used for China's national boundary; use Tianditu, official SHP, or Aliyun DataV, and complete map review before publication.
 - Platforms: Windows, macOS, Linux; CI covers Python 3.12 and 3.13.
 
+## Quick start
+
+- CLI: `uv run geoboundary plan SEN --json`, then `uv run geoboundary fetch "SEN:ADM1" --source naturalearth --scale 10m --json`, `uv run geoboundary validate <dataset_path> --json`, `uv run geoboundary export <dataset_path> sen.gpkg --format gpkg --json`.
+- Python SDK: `from geoboundary import GeoBoundary`; use `resolve()`, `fetch()`, `validate()`, and `export()` inside a `with GeoBoundary() as gb:` block.
+- MCP server: `uv run geoboundary-mcp` over stdio; tools are `resolve_region`, `fetch_boundary`, `get_job_status`, `cancel_job`, `validate_boundary`, and `export_boundary`; resources are `geoboundary://sources` and `geoboundary://natural-regions`.
+
 ## Docs
 
+- [Docs index](https://github.com/Neiyako/geoboundary/blob/main/docs/README.md): full documentation map
 - [README](https://github.com/Neiyako/geoboundary/blob/main/README.md): overview, capabilities, install, quickstart, FAQ
+- [简体中文 README](https://github.com/Neiyako/geoboundary/blob/main/README.zh-CN.md): Chinese overview, quickstart, and FAQ
 - [Quickstart](https://github.com/Neiyako/geoboundary/blob/main/docs/quickstart.md): environment, MCP server, SDK
 - [CLI](https://github.com/Neiyako/geoboundary/blob/main/docs/cli.md): commands, arguments, exit codes
 - [Python API](https://github.com/Neiyako/geoboundary/blob/main/docs/api.md): models, SDK, adapters, jobs, export
@@ -26,10 +35,25 @@ Key facts:
 - [Data sources](https://github.com/Neiyako/geoboundary/blob/main/docs/sources.md): source behavior and license mapping
 - [Precision and compliance](https://github.com/Neiyako/geoboundary/blob/main/docs/precision.md): 5 km threshold, precision levels/simplification, and China boundary evidence
 - [Reproducibility](https://github.com/Neiyako/geoboundary/blob/main/docs/reproducibility.md): manifest, lockfile, fingerprints, offline replay
-- [FAQ](https://github.com/Neiyako/geoboundary/blob/main/docs/faq.md): installation, licensing, formats, offline use, deployment
+- [FAQ](https://github.com/Neiyako/geoboundary/blob/main/docs/faq.md): installation, licensing, formats, comparison, offline use, deployment
 - [Troubleshooting](https://github.com/Neiyako/geoboundary/blob/main/docs/troubleshooting.md): common errors and fixes
+- [Skills](https://github.com/Neiyako/geoboundary/blob/main/docs/skills.md): agent skill triggers and workflows
 - [Agent deployment](https://github.com/Neiyako/geoboundary/blob/main/docs/agent-deployment.md): client configuration and system prompt
 - [Agent protocol](https://github.com/Neiyako/geoboundary/blob/main/docs/agent-protocol.md): runtime protocol and failure handling
+- [Architecture](https://github.com/Neiyako/geoboundary/blob/main/docs/architecture.md): module boundaries, dependency direction, and key decisions
+- [Requirements and acceptance](https://github.com/Neiyako/geoboundary/blob/main/docs/requirements.md): project goals and verification evidence
+
+## FAQ
+
+- **What is GeoBoundary?** It is a boundary data composition layer for AI agents and Python pipelines: resolve a region, fetch from a source, validate topology, coverage, precision, and licensing, then export with provenance and license evidence. It does not create new boundary data or replace a GIS engine.
+- **Which boundary sources are supported?** geoBoundaries (ADM0–ADM5), Natural Earth (ADM0/ADM1, 10m/50m/110m), Overture Maps via wkls, OpenStreetMap via osmnx, CGAZ (ADM0–ADM2), and Tianditu. Region resolution returns all candidates when ambiguous instead of picking one.
+- **Which formats can GeoBoundary export?** GeoPackage (`.gpkg`), GeoParquet (`.parquet`), and GeoJSON (`.geojson`, EPSG:4326 only). Every export passes the license gate and writes a matching `*.license.json`.
+- **How are licenses handled?** Licenses are read per record; unknown or `NA` licenses block export by default, CGAZ composite licenses block by default, and Tianditu exports require manual terms-of-service review. Code is MIT, but upstream data obligations remain.
+- **Can I get China's national and provincial boundaries?** Yes, but not from Natural Earth (McMahon Line drawing, missing South Tibet). Use Tianditu, official local SHP, or Aliyun DataV, then submit for map review and print the approval number before publication.
+- **How do I use GeoBoundary from Claude Desktop or Cursor?** Run `uv run geoboundary-mcp` and register it in the client's MCP server configuration. The server exposes 6 tools and 2 resources; ambiguous regions must be confirmed by the user.
+- **How do I compare two boundary datasets or check topology?** Use `geoboundary validate <dataset_path> --reference <reference_path> --json` or MCP `validate_boundary` / `assess_dataset`. Reports include overlaps, enclosed gaps, duplicate/degenerate/invalid geometry, reprojection validity, precision profiles, missing/extra units, and per-unit IoU, Hausdorff, symmetric difference, and area error.
+- **Does GeoBoundary work offline?** Fetching needs network access (or a warm cache), but fetched datasets carry `manifest.json`, `lockfile.json`, source URLs, and SHA-256 hashes so content can be verified and replayed offline. The wheel and sdist ship no boundary datasets.
+- **How do I cite GeoBoundary?** Cite the software via `CITATION.cff`, and follow the license and attribution terms of the fetched upstream dataset recorded in `*.license.json` and `THIRD_PARTY_NOTICES.md`.
 
 ## Optional
 
@@ -38,3 +62,4 @@ Key facts:
 - [Security policy](https://github.com/Neiyako/geoboundary/blob/main/SECURITY.md)
 - [Third-party notices](https://github.com/Neiyako/geoboundary/blob/main/THIRD_PARTY_NOTICES.md)
 - [Citation metadata](https://github.com/Neiyako/geoboundary/blob/main/CITATION.cff)
+- [License](https://github.com/Neiyako/geoboundary/blob/main/LICENSE)
