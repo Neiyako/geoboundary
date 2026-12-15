@@ -11,6 +11,10 @@
 
 - CI：macOS job 固定到 `macos-15-intel`，避免 `macos-latest`（arm64）在容量紧张时
   排队 15 分钟被 GitHub 取消（runner 未分配，0 步骤）；覆盖平台不变。
+- 文档：同步 `docs/cli.md`、`docs/api.md` 与 `docs/quickstart.md` 到当前实现，补充
+  OSM `--osm-ref` / `--admin-level` 参数与 `simplify --report/--layer`，修正 CLI 无
+  OSM 参数与无图层选项的旧说明，补齐 SDK `fetch` / `afetch` 的 `admin_level` 签名，
+  安装命令统一为 `uv sync --locked --dev --extra quality`。
 
 ### Fixed
 

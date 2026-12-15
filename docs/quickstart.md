@@ -7,20 +7,20 @@
 要求 Python 3.12+ 与 [uv](https://docs.astral.sh/uv/)。仓库根目录执行：
 
 ```bash
-uv sync --dev
+uv sync --locked --dev --extra quality
 ```
 
 按需安装可选后端（`pyproject.toml` 中的 extras）：
 
 ```bash
 # GeoQC 质量后端（固定 git commit，未发布 PyPI）
-uv sync --dev --extra quality
+uv sync --locked --dev --extra quality
 
 # Overture Maps Divisions 区域解析与取数（wkls）
-uv sync --dev --extra overture
+uv sync --locked --dev --extra quality --extra overture
 
 # OpenStreetMap 行政边界（osmnx）
-uv sync --dev --extra osm
+uv sync --locked --dev --extra quality --extra osm
 ```
 
 - `quality` 未安装时，`validate_boundary` 回退到内置 Shapely 检查，报告 `backend="builtin"`；不会报错。

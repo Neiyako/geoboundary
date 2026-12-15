@@ -626,6 +626,7 @@ class GeoBoundary:
         bbox: Sequence[float] | None = None,
         output_dir: str | Path | None = None,
         osm_ref: str | None = None,
+        admin_level: str | None = None,
     ) -> BoundaryDataset
 
     def validate(self, path_or_dataset: str | Path | BoundaryDataset,
@@ -637,7 +638,8 @@ class GeoBoundary:
     async def aresolve(self, query, level_hint=None, country_hint=None) -> list[Region]
     async def afetch(self, region, source="geoboundaries", level="ADM1",
                      variant="simplified", scale="10m", bbox=None,
-                     output_dir=None, osm_ref=None) -> BoundaryDataset
+                     output_dir=None, osm_ref=None,
+                     admin_level=None) -> BoundaryDataset
     async def avalidate(self, path_or_dataset, **kwargs) -> QualityReport
     async def aexport(self, dataset, output_path, **kwargs) -> ExportResult
 ```
@@ -647,7 +649,8 @@ SDK 语义：
 - `resolve()` 返回全部候选，空结果返回 `[]`；不静默选择。只有在显式注入 `wkls` / `osm` adapter 时，对应来源才参与解析（避免可选依赖产生隐式网络访问）。geoBoundaries catalog 不可用时退化为 pycountry + 自然区域候选。
 - `fetch()` 只接受一个 `Region` / `RegionCandidate`，或单元素序列；多候选抛 `AmbiguousRegionError`（带 candidates），空列表抛 `ValidationInputError`。
 - 来源参数校验与 MCP 一致：geoBoundaries/CGAZ 拒绝 `bbox`；Natural Earth 拒绝 `variant != "simplified"`；未知 source 抛 `ValidationInputError`；`overture` / `overture-wkls` 会归一化为 `wkls`。
-- wkls 使用 `candidate.path or candidate.id`；OSM 使用 `candidate.name` + `osm_ref or candidate.id`；CGAZ 只用 `level`（`region` 仅为统一签名）。
+- wkls 使用 `candidate.path or candidate.id`；OSM 使用 `candidate.name` + `osm_ref or candidate.id`，并原样透传 `admin_level`；CGAZ 只用 `level`（`region` 仅为统一签名）。
+- `validate(..., layer=...)` 会同时用于质量检查、覆盖与跨源对比（多图层 GeoPackage）；`export(..., layer=...)` 仅支持单数据集 GeoPackage。
 - 注入的 adapter 由调用方管理，`close()` 只关闭 SDK 自己创建的 adapter；`dataset_root` 传给新建 adapter。
 - `validate()` / `export()` 原样透传 kwargs；没有 MCP 的 job 接口，`fetch()` 同步执行。
 - 异步方法用 `asyncio.to_thread` 包装同步实现，不阻塞事件循环。
