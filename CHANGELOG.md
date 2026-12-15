@@ -17,6 +17,10 @@
 - 精度画像：`profile_geometry()` 的环形坐标统计改为只读取 X/Y 分量，修复 3D
   （Polygon Z）边界抛 `ValueError: too many values to unpack` 的问题；补充 3D
   `profile_geometry` 与 `validate_dataset` 回归测试。
+- 质量校验：`validate_dataset()` 新增可选 `layer`，对多图层 GeoPackage 读取并审计
+  指定图层、把实际审计图层传给 GeoQC，未审计图层清单按所选图层计算；`assess_dataset()`
+  将 `layer` 透传给质量校验，避免质量检查与覆盖/对比来自不同图层。补充两层 GPKG
+  回归测试。
 
 ## [0.7.1] - 2026-12-08
 

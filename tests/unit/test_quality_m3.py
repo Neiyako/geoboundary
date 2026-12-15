@@ -316,3 +316,46 @@ def test_warning_only_geoqc_findings_do_not_fail_verdict(tmp_path):
             check for check in report.checks if check.check_id == "geoqc.overall"
         )
         assert overall.status is not CheckStatus.FAIL
+
+
+def test_validate_dataset_selects_explicit_gpkg_layer(tmp_path):
+    from geoboundary.fingerprint import frame_fingerprint
+
+    path = tmp_path / "multi.gpkg"
+    alpha = gpd.GeoDataFrame(
+        {"name": ["Alpha"]},
+        geometry=[Polygon([(0, 0), (1, 0), (1, 1), (0, 1)])],
+        crs="EPSG:4326",
+    )
+    beta = gpd.GeoDataFrame(
+        {"name": ["Beta", "Gamma"]},
+        geometry=[
+            Polygon([(2, 0), (3, 0), (3, 1), (2, 1)]),
+            Polygon([(4, 0), (5, 0), (5, 1), (4, 1)]),
+        ],
+        crs="EPSG:4326",
+    )
+    alpha.to_file(path, driver="GPKG", layer="alpha")
+    beta.to_file(path, driver="GPKG", layer="beta", mode="a")
+
+    report = validate_dataset(path, layer="beta")
+    assert report.dataset_fingerprint == frame_fingerprint(
+        gpd.read_file(path, layer="beta")
+    )
+    layers_check = next(
+        check for check in report.checks if check.check_id == "dataset.layers"
+    )
+    assert layers_check.status is CheckStatus.NOT_RUN
+    assert "alpha" in layers_check.message
+    assert "beta" not in layers_check.message
+
+    assessment = assess_dataset(path, layer="beta", expected_count=2)
+    assert assessment.dataset_fingerprint == report.dataset_fingerprint
+    assert assessment.coverage is not None
+    assert assessment.coverage.actual_count == 2
+
+    default = validate_dataset(path)
+    default_layers = next(
+        check for check in default.checks if check.check_id == "dataset.layers"
+    )
+    assert "beta" in default_layers.message

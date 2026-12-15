@@ -59,7 +59,12 @@ _PROFILE_PRESETS = {
 }
 
 
-def validate_dataset(dataset_path: str | Path, *, profile: str | None = None) -> QualityReport:
+def validate_dataset(
+    dataset_path: str | Path,
+    *,
+    profile: str | None = None,
+    layer: str | None = None,
+) -> QualityReport:
     path = Path(dataset_path).expanduser()
     if not path.exists():
         raise ValidationInputError(
@@ -67,12 +72,13 @@ def validate_dataset(dataset_path: str | Path, *, profile: str | None = None) ->
             suggestions=["先调用 fetch_boundary，或传入可读的本地路径"],
         )
     data_path = _resolve_data_path(path)
-    unattested_layers = _unattested_layers(path, data_path)
+    unattested_layers = _unattested_layers(path, data_path, layer=layer)
+    read_layer = layer if data_path.suffix.casefold() in {".gpkg", ".gdb"} else None
     try:
         if data_path.suffix.casefold() == ".parquet":
             frame = gpd.read_parquet(data_path)
         else:
-            frame = gpd.read_file(data_path)
+            frame = gpd.read_file(data_path, layer=read_layer)
     except Exception as exc:
         raise ValidationInputError(
             f"无法读取数据集：{exc}",
@@ -81,7 +87,7 @@ def validate_dataset(dataset_path: str | Path, *, profile: str | None = None) ->
 
     fingerprint = frame_fingerprint(frame)
     repairs, repair_notes = _load_repairs(path, data_path)
-    geoqc = _run_geoqc(data_path, frame, profile)
+    geoqc = _run_geoqc(data_path, frame, profile, layer=read_layer)
     if geoqc is not None:
         backend, checks, issues, quality_score, category_scores, schema_version = geoqc
     else:
@@ -180,7 +186,12 @@ def _resolve_data_path(path: Path) -> Path:
     )
 
 
-def _unattested_layers(dataset: Path, data_path: Path) -> list[str]:
+def _unattested_layers(
+    dataset: Path,
+    data_path: Path,
+    *,
+    layer: str | None = None,
+) -> list[str]:
     """数据集声明的其他图层；未审计的图层必须显式记录，不能让结论暗示已覆盖。"""
     if dataset.is_dir():
         manifest_path = dataset / "manifest.json"
@@ -213,7 +224,10 @@ def _unattested_layers(dataset: Path, data_path: Path) -> list[str]:
             ]
         except Exception:
             return []
-        return names[1:] if len(names) > 1 else []
+        if len(names) <= 1:
+            return []
+        audited = layer if layer is not None else names[0]
+        return [name for name in names if name != audited]
     return []
 
 
@@ -221,6 +235,8 @@ def _run_geoqc(
     path: Path,
     frame: gpd.GeoDataFrame,
     profile: str | None,
+    *,
+    layer: str | None = None,
 ) -> tuple[
     str,
     list[QualityCheck],
@@ -246,11 +262,13 @@ def _run_geoqc(
     errors: list[str] = []
     if path.is_file():
         try:
-            result = geoqc.audit_dataset(
-                path,
-                profile=profile_arg,
-                preset=preset_arg,
-            )
+            audit_kwargs: dict[str, Any] = {
+                "profile": profile_arg,
+                "preset": preset_arg,
+            }
+            if layer is not None:
+                audit_kwargs["layer"] = layer
+            result = geoqc.audit_dataset(path, **audit_kwargs)
         except Exception as exc:
             errors.append(f"audit_dataset: {exc}")
         else:
