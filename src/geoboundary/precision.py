@@ -155,8 +155,8 @@ def _ring_stats(ring) -> tuple[int, float, float]:
         return 0, 0.0, 0.0
     total = 0.0
     longest = 0.0
-    for (x1, y1), (x2, y2) in zip(coords, coords[1:], strict=False):
-        _, _, distance = _GEOD.inv(x1, y1, x2, y2)
+    for first, second in zip(coords, coords[1:], strict=False):
+        _, _, distance = _GEOD.inv(first[0], first[1], second[0], second[1])
         length = abs(distance) / 1000.0
         total += length
         longest = max(longest, length)

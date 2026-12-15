@@ -54,6 +54,14 @@ SHP 或阿里云 DataV，并在公开前按《地图管理条例》送审、标�
 仅支持 EPSG:4326；GeoPackage 与 GeoParquet 可保留其他坐标系。每次导出都会写同名
 `*.license.json`，记录该 dataset 的许可与义务。
 
+## 如何在 GeoJSON、GeoPackage 与 GeoParquet 之间转换？
+
+先获取或准备带 `manifest.json` 的数据集，再运行
+`uv run geoboundary export <dataset_path> <output> --format gpkg|geoparquet|geojson`
+（或 SDK `dataset.export(...)`）。导出必须通过许可门禁并写出 `<output>.license.json`；
+GeoJSON 固定 EPSG:4326，GeoPackage 与 GeoParquet 默认沿用输入 CRS，SDK/MCP 导出可显式
+指定目标 CRS。
+
 ## 许可门禁会阻断哪些导出？
 
 每个 dataset 逐条读取 `boundaryLicense / licenseSource / licenseDetail`；未知或 `NA`
@@ -67,6 +75,15 @@ SHP 或阿里云 DataV，并在公开前按《地图管理条例》送审、标�
 顶点数、平均段长、最长段、最粗要素平均段长与面积；平均段长超过
 `MAX_MEAN_SEGMENT_KM = 5.0` 时给出 WARN，不静默放行。安装 `quality` extra 后使用 GeoQC
 后端，否则回退到内置 Shapely 检查并在报告中标注 `backend="builtin"`。
+
+## 如何比较两个边界数据集，或检查拓扑与精度？
+
+运行 `uv run geoboundary validate <dataset_path> --reference <reference_path> --json`
+（或 `assess_dataset`、`GeoBoundary.validate`、MCP `validate_boundary`）。报告包含几何
+有效性、空/重复几何、连续重复顶点、单元重叠、被包围缝隙、重投影后有效性、WGS84 测地线
+精度画像（最粗要素平均段长超过 5 km 给 WARN）、覆盖缺失/多余单元，以及逐单元 IoU、
+Hausdorff、对称差与面积误差。`geoboundary simplify` 另行给出简化前后偏差证据。详见
+[precision.md](precision.md) 与 [api.md](api.md)。
 
 ## 是否支持离线校验与重放？
 
@@ -100,6 +117,13 @@ uv sync --locked --dev --extra quality
 不会。wheel 与 sdist 不包含任何运行时边界数据集，`tests/`、`benchmarks/` 与
 `*.geojson`、`*.gpkg`、`*.parquet` 也不进入发行包。数据在运行时获取并按 dataset 记录
 许可。
+
+## 如何引用 GeoBoundary？
+
+软件引用元数据见 [CITATION.cff](../CITATION.cff)；同时必须遵守所获取上游数据的许可与署名
+条款（见 dataset 的 `*.license.json` 与
+[THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)）。制图样例还标注 Natural Earth、
+OpenStreetMap、阿里云 DataV 与天地图等来源。
 
 ## 项目明确不做什么？
 

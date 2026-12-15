@@ -15,12 +15,12 @@ uv run geoboundary --version
 
 | 命令 | 用途 | 关键参数 |
 |---|---|---|
-| `geoboundary fetch` | 按来源获取边界；CGAZ 或 `--background` 转作业 | `region_ref`、`--source`、`--level`、`--variant`、`--scale`、`--bbox`、`--output-dir`、`--background`、`--json` |
+| `geoboundary fetch` | 按来源获取边界；CGAZ 或 `--background` 转作业 | `region_ref`、`--source`、`--level`、`--variant`、`--scale`、`--bbox`、`--osm-ref`、`--admin-level`、`--output-dir`、`--background`、`--json` |
 | `geoboundary job` | 查询或取消后台作业；可阻塞等待 | `job_id`、`--cancel`、`--wait`、`--json` |
 | `geoboundary plan` | 解析区域并列出候选；歧义退出码 3 | `query`、`--level`、`--json` |
 | `geoboundary validate` | 质量报告 + 覆盖 + 对比 + 重放 | `path`、`--reference`、`--expected-units`、`--expected-count`、`--replay/--no-replay`、`--profile`、`--json` |
 | `geoboundary inspect` | 查看 manifest 与 lockfile 摘要 | `path`、`--json` |
-| `geoboundary simplify` | 按精度等级简化并输出偏差报告 | `path`、`--level`、`--tolerance-m`、`--target-scale`、`--metric-crs`、`--output`、`--overwrite`、`--json` |
+| `geoboundary simplify` | 按精度等级简化并输出偏差报告 | `path`、`--level`、`--tolerance-m`、`--target-scale`、`--metric-crs`、`--output`、`--report`、`--layer`、`--overwrite`、`--json` |
 | `geoboundary export` | 许可门禁后导出 GPKG/GeoParquet/GeoJSON | `path`、`output`、`--format`、`--confirm-unknown-license`、`--overwrite`、`--json` |
 | `geoboundary providers` | 来源注册表摘要表 | `--json` |
 | `geoboundary sources` | 完整 source registry JSON | 无选项 |
@@ -44,6 +44,8 @@ geoboundary fetch REGION_REF [OPTIONS]
 | `--variant` | string | `simplified` | geoBoundaries：`simplified|full` |
 | `--scale` | string | `10m` | Natural Earth：`10m|50m|110m` |
 | `--bbox` | string | 无 | `xmin,ymin,xmax,ymax`（EPSG:4326，仅 Natural Earth） |
+| `--osm-ref` | string | 无 | 仅 OSM：要素引用（`R123`/`W123`/`N123`），转发给 `OsmSource.fetch(osm_ref=...)` |
+| `--admin-level` | string | 无 | 仅 OSM：作为 `boundary=administrative` 要素的 `admin_level` tag 过滤（如 `8`） |
 | `--output-dir` | path | 无 | 数据集输出根目录；默认 `GEOBOUNDARY_HOME/datasets` |
 | `--background` | bool | false | 提交后台作业并立即返回 `job_id` |
 | `--json` | bool | false | 输出 JSON |
@@ -54,7 +56,7 @@ geoboundary fetch REGION_REF [OPTIONS]
 - `--background` 或 `--source cgaz`：立即输出 `{"status":"accepted","job_id":"...","poll_with":"geoboundary job <job_id> 或 MCP get_job_status","message":"..."}`。作业由独立子进程执行，写入 `GEOBOUNDARY_HOME/jobs.sqlite3`；进程退出不影响作业。用 `geoboundary job <job_id> --wait <秒>` 轮询（见 §2.1）。
 - `--bbox` 会校验 4 个有限数字且 `minx < maxx`、`miny < maxy`；格式错误为 `invalid_input`。
 - 与 MCP 相同的参数限制：geoBoundaries/CGAZ 拒绝 bbox；Natural Earth 拒绝非 `simplified` variant；CGAZ 要求 `REGION_REF=global`。
-- CLI 的 OSM 分支当前没有 `--osm-ref` / `--admin-level` 选项：`_run_fetch` 只按 place 取多边形；多候选时返回 `ambiguous_region`。需要精确 `osm_ref` 时使用 MCP `fetch_boundary` 或 Python SDK。
+- CLI 的 OSM 分支支持 `--osm-ref` / `--admin-level`，并在 `_run_fetch` 中转发给 `OsmSource.fetch()`；多候选且未给 `--osm-ref` 时返回 `ambiguous_region`。
 - CLI 的 wkls 分支直接按 `REGION_REF` 取 id，需传候选 `path`（含 UUID）。
 
 ## 2.1 `job`
@@ -240,7 +242,8 @@ geoboundary cache --clear --yes [--json]
 
 ## 11. 限制
 
-- CLI 没有 `--admin-level` / `--osm-ref`，OSM 精确取数请用 MCP 或 SDK。
-- CLI 没有 `--target-crs`、`--min-iou`、`--name-column`、`--id-column`、`--layer`；需要这些时用 MCP `validate_boundary`/`export_boundary` 或 Python API。
+- OSM 精确取数可用 `--osm-ref` / `--admin-level`（或 MCP / Python SDK 的同名参数）。
+- CLI 的 `validate` / `export` 没有 `--layer` 选项（`simplify` 支持 `--layer` 选择 GPKG 图层）；需要审计指定图层时用 Python API `assess_dataset(path, layer=...)` / `GeoBoundary.validate(..., layer=...)`，导出指定图层名时用 MCP `export_boundary(layer=...)`。
+- CLI 没有 `--target-crs`、`--min-iou`、`--name-column`、`--id-column`；需要这些时用 MCP 或 Python API。
 - CLI 的 job 由独立子进程执行（`_run-job`），不是 MCP server 的线程池；两者共用同一 `GEOBOUNDARY_HOME/jobs.sqlite3`。用 `geoboundary job <job_id> --wait <秒>` 查询，`--cancel` 取消。
 - CLI JSON 输出是命令级契约，不是 JSON Schema 文件；字段来自上述 Pydantic 模型。

@@ -273,6 +273,38 @@ fingerprints.
 Not yet. Install from source (`uv sync --locked --dev --extra quality`). Release plans
 and changes are in [CHANGELOG.md](CHANGELOG.md).
 
+### Can I convert boundary data between GeoJSON, GeoPackage, and GeoParquet?
+
+Yes. Fetch a dataset first so it carries `manifest.json` and license evidence, then run
+`uv run geoboundary export <dataset_path> <output> --format gpkg|geoparquet|geojson`
+(or `dataset.export(...)` in the SDK). The export must pass the license gate and writes
+`<output>.license.json`. GeoJSON is EPSG:4326 only; GeoPackage and GeoParquet keep the
+input CRS by default, and the SDK/MCP export calls can pass a target CRS.
+
+### How do I compare two boundary datasets or check topology and precision?
+
+Run `uv run geoboundary validate <dataset_path> --reference <reference_path> --json`
+(or `assess_dataset`, `GeoBoundary.validate`, or MCP `validate_boundary`). The report
+covers invalid/empty/duplicate geometry, overlaps, enclosed gaps, duplicate vertices,
+validity after reprojection, a WGS84 geodesic precision profile (mean segment length
+over 5 km is a WARN), coverage missing/extra units, and per-unit IoU, Hausdorff,
+symmetric difference, and area error. `geoboundary simplify` adds before/after deviation
+evidence for simplification.
+
+### Can I use GeoBoundary offline or in a reproducible pipeline?
+
+Fetching needs network access, but every fetched dataset records `manifest.json`,
+`lockfile.json`, source URLs, and SHA-256 hashes; cached content can be verified and
+replayed offline with the lockfile and dataset fingerprint. The wheel and sdist ship no
+boundary datasets.
+
+### How should I cite GeoBoundary?
+
+Use [CITATION.cff](CITATION.cff) for the software. Cite and follow the license and
+attribution terms of the upstream dataset you fetched (see `*.license.json` and
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)); map samples also credit Natural Earth,
+OpenStreetMap, Alibaba Cloud DataV, and Tianditu where applicable.
+
 More questions: [docs/faq.md](docs/faq.md).
 
 ## Sources & licenses

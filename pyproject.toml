@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "geoboundary"
 version = "0.7.1"
-description = "Python library, CLI, and MCP server for administrative boundary data: resolve regions, fetch from geoBoundaries, Natural Earth, and OSM, validate precision and licensing, and export GeoJSON, GeoPackage, or GeoParquet with provenance."
+description = "Python library, CLI, and MCP server for AI agents working with administrative boundary data: resolve regions, fetch from geoBoundaries, Natural Earth, OSM, Overture Maps, CGAZ, or Tianditu, validate topology, coverage, precision, and licensing, and export GeoJSON, GeoPackage, or GeoParquet with provenance."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.12"
@@ -28,6 +28,14 @@ keywords = [
     "osm",
     "data-provenance",
     "license-compliance",
+    "overture-maps",
+    "tianditu",
+    "cgaz",
+    "topology",
+    "precision",
+    "data-validation",
+    "geodata",
+    "agent-skills",
     "python",
 ]
 classifiers = [
@@ -75,6 +83,7 @@ Issues = "https://github.com/Neiyako/geoboundary/issues"
 Changelog = "https://github.com/Neiyako/geoboundary/blob/main/CHANGELOG.md"
 Documentation = "https://github.com/Neiyako/geoboundary/tree/main/docs"
 FAQ = "https://github.com/Neiyako/geoboundary/blob/main/docs/faq.md"
+"LLM Index" = "https://github.com/Neiyako/geoboundary/blob/main/llms.txt"
 
 [dependency-groups]
 dev = [

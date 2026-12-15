@@ -52,7 +52,7 @@ def assess_dataset(
     layer: str | None = None,
 ) -> QualityReport:
     """在质量报告基础上追加覆盖、对比与重放；未提供的检查不参与判定。"""
-    report = validate_dataset(dataset_path, profile=profile)
+    report = validate_dataset(dataset_path, profile=profile, layer=layer)
     checks = list(report.checks)
     coverage_report: CoverageReport | None = None
     comparison_report: ComparisonReport | None = None

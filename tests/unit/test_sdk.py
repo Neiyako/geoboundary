@@ -291,6 +291,50 @@ def test_export_roundtrip(sen_result, tmp_path) -> None:
 
 
 @pytest.mark.asyncio
+async def test_afetch_forwards_admin_level(sen_result) -> None:
+    class RecordingOsm:
+        def __init__(self) -> None:
+            self.calls: list[dict[str, object]] = []
+
+        def fetch(
+            self,
+            place: str,
+            *,
+            osm_ref: str | None = None,
+            admin_level: str | None = None,
+            output_dir: Path | None = None,
+            normalize: bool = True,
+        ) -> FetchResult:
+            self.calls.append(
+                {
+                    "place": place,
+                    "osm_ref": osm_ref,
+                    "admin_level": admin_level,
+                    "output_dir": output_dir,
+                }
+            )
+            return sen_result
+
+    adapter = RecordingOsm()
+    candidate = RegionCandidate(name="Dakar", source="osm", id="R1")
+    gb = GeoBoundary(osm=adapter)
+    try:
+        dataset = await gb.afetch(
+            Region.from_candidate(candidate),
+            source="osm",
+            osm_ref="R1",
+            admin_level="8",
+        )
+    finally:
+        gb.close()
+
+    assert dataset.dataset_id == sen_result.dataset_id
+    assert adapter.calls == [
+        {"place": "Dakar", "osm_ref": "R1", "admin_level": "8", "output_dir": None}
+    ]
+
+
+@pytest.mark.asyncio
 async def test_async_parity(fake_geoboundaries, sen_result, tmp_path) -> None:
     gb = GeoBoundary(geoboundaries=fake_geoboundaries)
     sync_regions = gb.resolve("SEN")

@@ -11,6 +11,26 @@
 
 - CI：macOS job 固定到 `macos-15-intel`，避免 `macos-latest`（arm64）在容量紧张时
   排队 15 分钟被 GitHub 取消（runner 未分配，0 步骤）；覆盖平台不变。
+- 文档：同步 `docs/cli.md`、`docs/api.md` 与 `docs/quickstart.md` 到当前实现，补充
+  OSM `--osm-ref` / `--admin-level` 参数与 `simplify --report/--layer`，修正 CLI 无
+  OSM 参数与无图层选项的旧说明，补齐 SDK `fetch` / `afetch` 的 `admin_level` 签名，
+  安装命令统一为 `uv sync --locked --dev --extra quality`。
+- SEO / 可发现性：扩充 `llms.txt`（语言入口、完整文档索引、快速开始与 FAQ 问答），
+  给中英文 README 与 `docs/faq.md` 增加格式转换、跨源对比/拓扑、离线复现与引用问答，
+  更新 `pyproject.toml` description/keywords/`LLM Index` 与 `CITATION.cff` keywords；
+  新增 `tests/unit/test_docs_seo.py` 校验版本号与本地/llms 链接一致性。
+
+### Fixed
+
+- 精度画像：`profile_geometry()` 的环形坐标统计改为只读取 X/Y 分量，修复 3D
+  （Polygon Z）边界抛 `ValueError: too many values to unpack` 的问题；补充 3D
+  `profile_geometry` 与 `validate_dataset` 回归测试。
+- 质量校验：`validate_dataset()` 新增可选 `layer`，对多图层 GeoPackage 读取并审计
+  指定图层、把实际审计图层传给 GeoQC，未审计图层清单按所选图层计算；`assess_dataset()`
+  将 `layer` 透传给质量校验，避免质量检查与覆盖/对比来自不同图层。补充两层 GPKG
+  回归测试。
+- SDK：`GeoBoundary.afetch()` 新增并转发 `admin_level`，与同步 `fetch()` 的 OSM
+  参数保持一致；补充异步转发回归测试。
 
 ## [0.7.1] - 2026-12-08
 
